@@ -1,25 +1,29 @@
 /**
- * Central design tokens for Whisker Shutter. Dark, photo-friendly palette so the
- * canvas/image is always the brightest thing on screen.
+ * Central design tokens for Whisker Shutter. A light, cream palette derived from
+ * the app icon (the tabby's golden orange + the badge's navy ring), with warm
+ * neutral surfaces. All text pairings are WCAG-checked for legibility on cream.
  */
 export const colors = {
-  bg: '#0B0E14',
-  surface: '#151A23',
-  surfaceAlt: '#1E2530',
-  surfaceHigh: '#28313F',
-  border: '#2A323F',
-  text: '#F5F7FA',
-  textDim: '#9AA6B5',
-  textFaint: '#5F6B7A',
-  primary: '#4F8CFF',
-  primaryDim: '#2C4A80',
-  accent: '#B98CFF',
-  danger: '#FF5D5D',
-  success: '#3ECF8E',
-  warning: '#FFBE4F',
-  overlay: 'rgba(0,0,0,0.6)',
-  checkerA: '#20262F',
-  checkerB: '#171C24',
+  bg: '#F4EDDF',
+  surface: '#FCF8EF',
+  surfaceAlt: '#EBE3D1',
+  surfaceHigh: '#E0D7C2',
+  border: '#DBD0BA',
+  text: '#2A2620',
+  textDim: '#6A6357',
+  textFaint: '#8B8271',
+  // Brand colors from the icon: the tabby's golden orange (primary, on filled
+  // buttons/active states) and the badge ring's navy (accent, on text links/icons
+  // where a light orange would be illegible on cream).
+  primary: '#F2A23E',
+  primaryDim: '#F6DCAC',
+  accent: '#1E5A82',
+  danger: '#CE3A33',
+  success: '#2E9A61',
+  warning: '#AC7615',
+  overlay: 'rgba(0,0,0,0.5)',
+  checkerA: '#E7E0D0',
+  checkerB: '#F1EADB',
 };
 
 export const spacing = {

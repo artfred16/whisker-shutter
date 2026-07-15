@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import {
-  DarkTheme,
+  DefaultTheme,
   NavigationContainer,
   type Theme,
 } from '@react-navigation/native';
@@ -12,6 +12,8 @@ import { colors } from './src/theme';
 import type { RootStackParamList } from './src/navigation/types';
 import { EditorSessionProvider } from './src/editor/EditorSession';
 import HomeScreen from './src/screens/HomeScreen';
+import AboutScreen from './src/screens/AboutScreen';
+import ProjectsScreen from './src/screens/ProjectsScreen';
 import StudioScreen from './src/screens/StudioScreen';
 import ConvertScreen from './src/screens/ConvertScreen';
 import CropScreen from './src/screens/CropScreen';
@@ -22,9 +24,9 @@ import WatermarkScreen from './src/screens/WatermarkScreen';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const navTheme: Theme = {
-  ...DarkTheme,
+  ...DefaultTheme,
   colors: {
-    ...DarkTheme.colors,
+    ...DefaultTheme.colors,
     background: colors.bg,
     card: colors.surface,
     text: colors.text,
@@ -37,7 +39,7 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <EditorSessionProvider>
           <NavigationContainer theme={navTheme}>
             <Stack.Navigator
@@ -55,9 +57,19 @@ export default function App() {
                 options={{ headerShown: false }}
               />
               <Stack.Screen
+                name="About"
+                component={AboutScreen}
+                options={{ title: 'About' }}
+              />
+              <Stack.Screen
+                name="Projects"
+                component={ProjectsScreen}
+                options={{ title: 'Projects' }}
+              />
+              <Stack.Screen
                 name="Studio"
                 component={StudioScreen}
-                options={{ title: 'Studio' }}
+                options={{ headerShown: false }}
               />
               <Stack.Screen
                 name="Convert"

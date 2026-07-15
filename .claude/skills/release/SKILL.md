@@ -40,6 +40,10 @@ a `docs/releases/<version>.md` entry — this is a hard project rule (see
      previous release doc; only edit what changed this version. Always write the
      per-version **"What's New" / release notes** text.
    - Section 8: work the checklist and tick what's done.
+   - **Visual assets** live in `docs/promotion/` (see its README for exact sizes).
+     Store icons are generated from `assets/icon.png`; if the UI changed this
+     release, flag that screenshots in `docs/promotion/{ios,android}/screenshots/`
+     need re-capturing. Screenshots/feature graphic are produced by a human.
 
 4. **Keep privacy in sync.** If this release adds ANY SDK, analytics, network
    call, account, or new data flow, update [docs/PRIVACY.md](../../../docs/PRIVACY.md)

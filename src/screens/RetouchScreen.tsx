@@ -6,7 +6,6 @@ import {
   Canvas,
   Image as SkiaImage,
   Group,
-  Mask,
   Path as SkiaPath,
   type SkImage,
 } from '@shopify/react-native-skia';
@@ -29,6 +28,7 @@ import { colors, font, radius, spacing } from '../theme';
 import type { Size } from '../utils/geometry';
 import { loadSkImage } from '../utils/skia';
 import {
+  buildMaskClip,
   buildPath,
   makeEffectImage,
   renderRetouch,
@@ -211,26 +211,9 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
                   <Canvas style={{ width: dw, height: dh }}>
                     <SkiaImage image={baseImg} x={0} y={0} width={dw} height={dh} fit="fill" />
                     {maskStrokes.length > 0 && effImg && (
-                      <Mask
-                        mode="alpha"
-                        mask={
-                          <Group>
-                            {maskStrokes.map((st, i) => (
-                              <SkiaPath
-                                key={`m${i}`}
-                                path={buildPath(st.points)}
-                                style="stroke"
-                                strokeWidth={st.width}
-                                strokeCap="round"
-                                strokeJoin="round"
-                                color="white"
-                              />
-                            ))}
-                          </Group>
-                        }
-                      >
+                      <Group clip={buildMaskClip(maskStrokes)}>
                         <SkiaImage image={effImg} x={0} y={0} width={dw} height={dh} fit="fill" />
-                      </Mask>
+                      </Group>
                     )}
                     {penStrokes.map((st, i) => (
                       <SkiaPath

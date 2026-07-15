@@ -11,7 +11,7 @@ type Props = {
 export function HeaderButton({ label, icon, onPress }: Props) {
   return (
     <Pressable onPress={onPress} hitSlop={8} style={styles.btn}>
-      <Ionicons name={icon} size={18} color={colors.primary} />
+      <Ionicons name={icon} size={18} color={colors.accent} />
       {label && <Text style={styles.label}>{label}</Text>}
     </Pressable>
   );
@@ -19,5 +19,5 @@ export function HeaderButton({ label, icon, onPress }: Props) {
 
 const styles = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  label: { color: colors.primary, fontSize: font.body, fontWeight: '600' },
+  label: { color: colors.accent, fontSize: font.body, fontWeight: '600' },
 });

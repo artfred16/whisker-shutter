@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -13,6 +14,8 @@ const MAX_SCALE = 6;
 type Props = {
   width: number;
   height: number;
+  /** Changing this resets the zoom/pan (e.g. when the working image changes). */
+  resetKey?: string;
   children: ReactNode;
 };
 
@@ -22,7 +25,7 @@ type Props = {
  * working (and reads coordinates in the un-transformed content space). Double-tap
  * resets the view.
  */
-export function ZoomPan({ width, height, children }: Props) {
+export function ZoomPan({ width, height, resetKey, children }: Props) {
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -30,9 +33,25 @@ export function ZoomPan({ width, height, children }: Props) {
   const savedTx = useSharedValue(0);
   const savedTy = useSharedValue(0);
 
+  // Reset the transform when the underlying image changes, so a stale zoom/pan
+  // can't leave the new (differently-sized) image off-center or clipped.
+  useEffect(() => {
+    scale.value = 1;
+    savedScale.value = 1;
+    tx.value = 0;
+    ty.value = 0;
+    savedTx.value = 0;
+    savedTy.value = 0;
+  }, [resetKey, scale, savedScale, tx, ty, savedTx, savedTy]);
+
   const pinch = Gesture.Pinch()
     .onUpdate((e) => {
       scale.value = clamp(savedScale.value * e.scale, 1, MAX_SCALE);
+      // Keep the pan within the (possibly shrunk) bounds as we zoom out.
+      const maxX = ((scale.value - 1) * width) / 2;
+      const maxY = ((scale.value - 1) * height) / 2;
+      tx.value = clamp(tx.value, -maxX, maxX);
+      ty.value = clamp(ty.value, -maxY, maxY);
     })
     .onEnd(() => {
       savedScale.value = scale.value;
@@ -43,14 +62,21 @@ export function ZoomPan({ width, height, children }: Props) {
         savedScale.value = 1;
         savedTx.value = 0;
         savedTy.value = 0;
+      } else {
+        savedTx.value = tx.value;
+        savedTy.value = ty.value;
       }
     });
 
   const twoFingerPan = Gesture.Pan()
     .minPointers(2)
     .onUpdate((e) => {
-      tx.value = savedTx.value + e.translationX;
-      ty.value = savedTy.value + e.translationY;
+      // Only pan when zoomed in, and never past the image edges — otherwise the
+      // content (and its draw/crop surface) could drift outside the clip.
+      const maxX = Math.max(0, ((scale.value - 1) * width) / 2);
+      const maxY = Math.max(0, ((scale.value - 1) * height) / 2);
+      tx.value = clamp(savedTx.value + e.translationX, -maxX, maxX);
+      ty.value = clamp(savedTy.value + e.translationY, -maxY, maxY);
     })
     .onEnd(() => {
       savedTx.value = tx.value;

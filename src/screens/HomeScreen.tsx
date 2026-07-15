@@ -1,15 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useCallback, useState } from 'react';
 import {
+  Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
 import type { RootStackParamList, ScreenProps } from '../navigation/types';
+import { deleteProject, listProjects, type Project } from '../editor/projectStore';
 
 type Feature = {
   route: keyof RootStackParamList;
@@ -25,40 +30,69 @@ const FEATURES: Feature[] = [
     title: 'Convert & Resize',
     subtitle: 'HEIC · JPG · PNG · WEBP · BMP, quality & size',
     icon: 'swap-horizontal',
-    tint: '#4F8CFF',
+    tint: '#2E7DB8',
   },
   {
     route: 'Crop',
     title: 'Crop & Rotate',
     subtitle: 'Aspect ratios, straighten, flip',
     icon: 'crop',
-    tint: '#3ECF8E',
+    tint: '#2E9E6B',
   },
   {
     route: 'Color',
     title: 'Color & Filters',
     subtitle: 'Brightness, contrast, saturation, warmth',
     icon: 'color-filter',
-    tint: '#FFBE4F',
+    tint: '#B6801C',
   },
   {
     route: 'Retouch',
     title: 'Blur & Markup',
     subtitle: 'Hide details, pixelate, draw on top',
     icon: 'brush',
-    tint: '#B98CFF',
+    tint: '#7E52C4',
   },
   {
     route: 'Watermark',
     title: 'Watermark',
     subtitle: 'Text or logo, position & opacity',
     icon: 'water',
-    tint: '#FF7AB6',
+    tint: '#C64B8A',
   },
 ];
 
 export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
   const insets = useSafeAreaInsets();
+  const [projects, setProjects] = useState<Project[]>([]);
+
+  // Refresh the recent list whenever Home comes back into focus (e.g. after saving).
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      listProjects()
+        .then((list) => alive && setProjects(list))
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
+    }, []),
+  );
+
+  const confirmDelete = (p: Project) => {
+    Alert.alert('Delete project?', p.name, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await deleteProject(p.id);
+          setProjects(await listProjects());
+        },
+      },
+    ]);
+  };
+
   return (
     <ScrollView
       style={styles.root}
@@ -69,13 +103,23 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.brandRow}>
-        <View style={styles.logo}>
-          <Ionicons name="aperture" size={26} color={colors.primary} />
-        </View>
-        <View>
+        <Pressable
+          onPress={() => navigation.navigate('About')}
+          style={({ pressed }) => [styles.logo, pressed && styles.cardPressed]}
+        >
+          <Image
+            source={require('../../assets/logo.png')}
+            style={styles.logoImg}
+            resizeMode="contain"
+          />
+        </Pressable>
+        <View style={styles.brandText}>
           <Text style={styles.brand}>Whisker Shutter</Text>
           <Text style={styles.tagline}>Convert, crop, retouch & mark up</Text>
         </View>
+        <Pressable onPress={() => navigation.navigate('About')} hitSlop={10}>
+          <Ionicons name="information-circle-outline" size={24} color={colors.textDim} />
+        </Pressable>
       </View>
 
       <Pressable
@@ -86,7 +130,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
         style={({ pressed }) => [styles.hero, pressed && styles.cardPressed]}
       >
         <View style={styles.heroIcon}>
-          <Ionicons name="sparkles" size={26} color="#0B1120" />
+          <Ionicons name="sparkles" size={26} color="#26150A" />
         </View>
         <View style={styles.heroText}>
           <Text style={styles.heroTitle}>Studio</Text>
@@ -94,8 +138,36 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
             One photo, every tool — edits stack up, then export.
           </Text>
         </View>
-        <Ionicons name="arrow-forward" size={22} color="#0B1120" />
+        <Ionicons name="arrow-forward" size={22} color="#26150A" />
       </Pressable>
+
+      {projects.length > 0 && (
+        <>
+          <View style={styles.recentHeader}>
+            <Text style={styles.sectionLabel}>RECENT PROJECTS</Text>
+            <Pressable onPress={() => navigation.navigate('Projects')} hitSlop={8}>
+              <Text style={styles.seeAll}>See all →</Text>
+            </Pressable>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.recentRow}
+          >
+            {projects.map((p) => (
+              <ProjectCard
+                key={p.id}
+                project={p}
+                onOpen={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  navigation.navigate('Studio', { projectId: p.id });
+                }}
+                onDelete={() => confirmDelete(p)}
+              />
+            ))}
+          </ScrollView>
+        </>
+      )}
 
       <Text style={styles.sectionLabel}>SINGLE TOOLS</Text>
 
@@ -117,6 +189,42 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
         All editing happens on-device. Your photos never leave your phone.
       </Text>
     </ScrollView>
+  );
+}
+
+function ProjectCard({
+  project,
+  onOpen,
+  onDelete,
+}: {
+  project: Project;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
+  const date = new Date(project.updatedAt);
+  const when = `${date.getMonth() + 1}/${date.getDate()}`;
+  return (
+    <Pressable
+      onPress={onOpen}
+      style={({ pressed }) => [styles.project, pressed && styles.cardPressed]}
+    >
+      <Image
+        source={{ uri: `${project.thumbUri}?v=${project.updatedAt}` }}
+        style={styles.projectThumb}
+        resizeMode="cover"
+      />
+      <Pressable onPress={onDelete} hitSlop={8} style={styles.projectDelete}>
+        <Ionicons name="trash" size={14} color={colors.text} />
+      </Pressable>
+      <View style={styles.projectMeta}>
+        <Text style={styles.projectName} numberOfLines={1}>
+          {project.name}
+        </Text>
+        <Text style={styles.projectSub}>
+          {project.steps === 0 ? 'Unedited' : `${project.steps} edit${project.steps === 1 ? '' : 's'}`} · {when}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -156,15 +264,44 @@ const styles = StyleSheet.create({
   logo: {
     width: 52,
     height: 52,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  logoImg: { width: 52, height: 52 },
+  brandText: { flex: 1 },
   brand: { color: colors.text, fontSize: font.h1, fontWeight: '800' },
   tagline: { color: colors.textDim, fontSize: font.small },
+  recentHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.sm,
+  },
+  seeAll: { color: colors.primary, fontSize: font.small, fontWeight: '700' },
+  recentRow: { gap: spacing.md, paddingRight: spacing.lg, paddingVertical: 2 },
+  project: {
+    width: 150,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  projectThumb: { width: '100%', height: 110, backgroundColor: colors.surfaceAlt },
+  projectDelete: {
+    position: 'absolute',
+    top: spacing.xs,
+    right: spacing.xs,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  projectMeta: { padding: spacing.sm, gap: 2 },
+  projectName: { color: colors.text, fontSize: font.small, fontWeight: '700' },
+  projectSub: { color: colors.textDim, fontSize: font.tiny },
   sectionLabel: {
     color: colors.textFaint,
     fontSize: font.tiny,
@@ -189,8 +326,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heroText: { flex: 1 },
-  heroTitle: { color: '#0B1120', fontSize: font.h2, fontWeight: '800' },
-  heroSubtitle: { color: '#0B1120', opacity: 0.8, fontSize: font.small, lineHeight: 18 },
+  heroTitle: { color: '#26150A', fontSize: font.h2, fontWeight: '800' },
+  heroSubtitle: { color: '#26150A', opacity: 0.8, fontSize: font.small, lineHeight: 18 },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

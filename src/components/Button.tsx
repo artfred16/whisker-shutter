@@ -32,10 +32,10 @@ const BG: Record<Variant, string> = {
 };
 
 const FG: Record<Variant, string> = {
-  primary: '#0B1120',
+  primary: '#26150A',
   secondary: colors.text,
   ghost: colors.textDim,
-  danger: '#2A0B0B',
+  danger: '#FFFFFF',
 };
 
 export function Button({

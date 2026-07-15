@@ -22,7 +22,7 @@ import { useExport } from '../hooks/useExport';
 import { usePickedImage } from '../hooks/usePickedImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors } from '../theme';
-import { loadSkImage, saveSkImage } from '../utils/skia';
+import { imageHasTransparency, loadSkImage, saveSkImage } from '../utils/skia';
 import {
   NEUTRAL,
   PRESETS,
@@ -110,7 +110,9 @@ export default function ColorScreen({ navigation, route }: ScreenProps<'Color'>)
     paint.setColorFilter(Skia.ColorFilter.MakeMatrix(matrix));
     canvas.drawImage(baseImg, 0, 0, paint);
     surface.flush();
-    const uri = saveSkImage(surface.makeImageSnapshot(), 'jpeg', 95);
+    // Preserve transparency (PNG) only when the source really has transparent pixels.
+    const fmt = imageHasTransparency(baseImg) ? 'png' : 'jpeg';
+    const uri = saveSkImage(surface.makeImageSnapshot(), fmt, 95);
     return { uri, width: w, height: h };
   }, [baseImg, matrix]);
 

@@ -14,6 +14,8 @@ type Props = {
   canRedo: boolean;
   canReset: boolean;
   exporting?: boolean;
+  /** Disable export (e.g. a tool is mid-edit) without showing the busy spinner. */
+  locked?: boolean;
 };
 
 function IconButton({
@@ -50,6 +52,7 @@ export function EditorTopBar({
   canRedo,
   canReset,
   exporting,
+  locked,
 }: Props) {
   const insets = useSafeAreaInsets();
   return (
@@ -64,14 +67,18 @@ export function EditorTopBar({
 
       <Pressable
         onPress={onExport}
-        disabled={exporting}
-        style={({ pressed }) => [styles.export, pressed && styles.pressed, exporting && styles.disabled]}
+        disabled={exporting || locked}
+        style={({ pressed }) => [
+          styles.export,
+          pressed && styles.pressed,
+          (exporting || locked) && styles.disabled,
+        ]}
       >
         {exporting ? (
-          <ActivityIndicator size="small" color="#0B1120" />
+          <ActivityIndicator size="small" color="#26150A" />
         ) : (
           <>
-            <Ionicons name="download-outline" size={16} color="#0B1120" />
+            <Ionicons name="download-outline" size={16} color="#26150A" />
             <Text style={styles.exportLabel}>Export</Text>
           </>
         )}
@@ -112,5 +119,5 @@ const styles = StyleSheet.create({
     minWidth: 92,
     justifyContent: 'center',
   },
-  exportLabel: { color: '#0B1120', fontWeight: '800', fontSize: font.small },
+  exportLabel: { color: '#26150A', fontWeight: '800', fontSize: font.small },
 });

@@ -84,7 +84,9 @@ export async function saveToLibrary(uri: string): Promise<void> {
   }
   const ext = extOf(uri);
   try {
-    await MediaLibrary.saveToLibraryAsync(uri);
+    // `saveToLibraryAsync` is deprecated in SDK 57 (throws at runtime); the
+    // current API creates the asset directly.
+    await MediaLibrary.Asset.create(uri);
   } catch (e) {
     // The photo library can't ingest some formats (notably WEBP/BMP on iOS).
     // Give an actionable message instead of the raw native error.

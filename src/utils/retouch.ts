@@ -3,7 +3,7 @@ import {
   TileMode,
   FilterMode,
   MipmapMode,
-  BlendMode,
+  ClipOp,
   PaintStyle,
   StrokeCap,
   StrokeJoin,
@@ -40,6 +40,35 @@ export function buildPath(points: Point[], sx = 1, sy = 1): SkPath {
   return path;
 }
 
+/**
+ * Build a single fill path covering all mask brush strokes (each polyline
+ * converted to its stroked outline). Used as a clip so the effect image shows
+ * ONLY inside the brushed region — reliable, unlike declarative Mask/DstIn.
+ */
+export function buildMaskClip(strokes: Stroke[], sx = 1, sy = 1): SkPath {
+  const path = Skia.Path.Make();
+  for (const st of strokes) {
+    const line = buildPath(st.points, sx, sy);
+    const outline = line.stroke({
+      width: st.width * sx,
+      cap: StrokeCap.Round,
+      join: StrokeJoin.Round,
+    });
+    if (outline) path.addPath(outline);
+  }
+  return path;
+}
+
+/**
+ * A snapshot from an offscreen surface is texture-backed and bound to that
+ * surface's GPU context; drawing it in the on-screen <Canvas> (a different
+ * context) renders blank. makeNonTextureImage() copies it to a CPU-backed
+ * image that composites reliably in any canvas or other offscreen surface.
+ */
+function portable(img: SkImage): SkImage {
+  return img.makeNonTextureImage() ?? img;
+}
+
 /** Full-image gaussian blur. */
 export function makeBlurImage(base: SkImage, sigma: number): SkImage {
   const w = base.width();
@@ -51,7 +80,7 @@ export function makeBlurImage(base: SkImage, sigma: number): SkImage {
   paint.setImageFilter(Skia.ImageFilter.MakeBlur(sigma, sigma, TileMode.Clamp));
   canvas.drawImage(base, 0, 0, paint);
   surface.flush();
-  return surface.makeImageSnapshot();
+  return portable(surface.makeImageSnapshot());
 }
 
 /** Full-image mosaic/pixelation via downscale + nearest-neighbour upscale. */
@@ -66,7 +95,9 @@ export function makePixelImage(base: SkImage, block: number): SkImage {
     .getCanvas()
     .drawImageRect(base, Skia.XYWHRect(0, 0, w, h), Skia.XYWHRect(0, 0, sw, sh), Skia.Paint());
   small.flush();
-  const smallImg = small.makeImageSnapshot();
+  // Portable so the nearest-neighbour upscale into `full` (a different surface)
+  // reads real pixels rather than an unbound texture.
+  const smallImg = portable(small.makeImageSnapshot());
 
   const full = Skia.Surface.MakeOffscreen(w, h);
   if (!full) return smallImg;
@@ -81,7 +112,7 @@ export function makePixelImage(base: SkImage, block: number): SkImage {
       Skia.Paint(),
     );
   full.flush();
-  return full.makeImageSnapshot();
+  return portable(full.makeImageSnapshot());
 }
 
 export function makeEffectImage(base: SkImage, effect: BrushEffect, amount: number): SkImage {
@@ -112,18 +143,17 @@ export function renderRetouch(
 
   const maskStrokes = strokes.filter((s) => s.kind === 'mask');
   if (maskStrokes.length > 0) {
-    canvas.saveLayer();
-    canvas.drawImage(effectImage, 0, 0);
-    const maskPaint = Skia.Paint();
-    maskPaint.setBlendMode(BlendMode.DstIn);
-    maskPaint.setStyle(PaintStyle.Stroke);
-    maskPaint.setStrokeCap(StrokeCap.Round);
-    maskPaint.setStrokeJoin(StrokeJoin.Round);
-    maskPaint.setColor(Skia.Color('white'));
-    for (const st of maskStrokes) {
-      maskPaint.setStrokeWidth(st.width * sx);
-      canvas.drawPath(buildPath(st.points, sx, sy), maskPaint);
-    }
+    // Clip the effect image to the brushed region — identical to the live preview.
+    canvas.save();
+    canvas.clipPath(buildMaskClip(maskStrokes, sx, sy), ClipOp.Intersect, true);
+    // Scale the effect image to fill (handles the rare case where the effect
+    // surface fell back to a smaller image).
+    canvas.drawImageRect(
+      effectImage,
+      Skia.XYWHRect(0, 0, effectImage.width(), effectImage.height()),
+      Skia.XYWHRect(0, 0, w, h),
+      Skia.Paint(),
+    );
     canvas.restore();
   }
 

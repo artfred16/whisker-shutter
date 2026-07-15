@@ -3,9 +3,64 @@ import {
   ImageFormat,
   ColorType,
   AlphaType,
+  FilterMode,
+  MipmapMode,
   type SkImage,
 } from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+
+/** True when the image carries a real (non-opaque) alpha channel. */
+export function imageHasAlpha(img: SkImage): boolean {
+  try {
+    return img.getImageInfo().alphaType !== AlphaType.Opaque;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True when the image contains actually-transparent pixels (not merely an alpha
+ * channel). An opaque RGBA PNG — e.g. our own Text/Blur output — reports an alpha
+ * channel but has every pixel fully opaque, so `imageHasAlpha` alone would bloat
+ * later edits to PNG. This downsamples and scans the alpha bytes to decide.
+ */
+export function imageHasTransparency(img: SkImage): boolean {
+  try {
+    if (!imageHasAlpha(img)) return false; // definitely opaque — fast path
+    // Downsample with averaging (linear) so a thin/sparse transparent region
+    // bleeds a sub-1 alpha into its cell instead of being dropped, and use a
+    // fairly high resolution + sensitive threshold to avoid missing it.
+    const S = 128;
+    const surface = Skia.Surface.MakeOffscreen(S, S);
+    if (!surface) return true; // can't inspect — err toward preserving alpha
+    surface
+      .getCanvas()
+      .drawImageRectOptions(
+        img,
+        Skia.XYWHRect(0, 0, img.width(), img.height()),
+        Skia.XYWHRect(0, 0, S, S),
+        FilterMode.Linear,
+        MipmapMode.None,
+        Skia.Paint(),
+      );
+    surface.flush();
+    const small = surface.makeImageSnapshot().makeNonTextureImage() ?? surface.makeImageSnapshot();
+    const px = small.readPixels(0, 0, {
+      width: S,
+      height: S,
+      colorType: ColorType.RGBA_8888,
+      alphaType: AlphaType.Unpremul,
+    });
+    if (!px || !(px instanceof Uint8Array)) return true;
+    for (let i = 3; i < px.length; i += 4) {
+      if (px[i] < 253) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 export type EncodeFormat = 'jpeg' | 'png' | 'webp' | 'bmp';
 
@@ -23,14 +78,33 @@ export function writeCacheFile(bytes: Uint8Array, ext: string): string {
   return file.uri;
 }
 
-/** Decode an image at a file/remote uri into a Skia image. */
+async function decodeFromUri(uri: string): Promise<SkImage | null> {
+  try {
+    const data = await Skia.Data.fromURI(uri);
+    return Skia.Image.MakeImageFromEncoded(data);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decode an image at a file/remote uri into a Skia image.
+ *
+ * Skia can't decode HEIC (the iPhone default) or BMP. When the direct decode
+ * fails we re-encode the source to PNG through the platform's native decoders
+ * (via ImageManipulator, which DO support HEIC/BMP) and decode that instead.
+ */
 export async function loadSkImage(uri: string): Promise<SkImage> {
-  const data = await Skia.Data.fromURI(uri);
-  const image = Skia.Image.MakeImageFromEncoded(data);
-  if (!image) {
+  const direct = await decodeFromUri(uri);
+  if (direct) return direct;
+
+  const rendered = await ImageManipulator.manipulate(uri).renderAsync();
+  const png = await rendered.saveAsync({ format: SaveFormat.PNG });
+  const fallback = await decodeFromUri(png.uri);
+  if (!fallback) {
     throw new Error('This image format could not be decoded on this device.');
   }
-  return image;
+  return fallback;
 }
 
 /** Read tightly-packed RGBA8888 pixels out of a Skia image. */

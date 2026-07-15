@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { colors, font, radius, spacing } from '../../theme';
 
 type Props = {
@@ -17,10 +16,7 @@ type Props = {
 /** Contextual panel that pops up above the tool bar when a tool is selected. */
 export function ToolSheet({ title, onApply, onCancel, applying, applyDisabled, children }: Props) {
   return (
-    <Animated.View
-      entering={SlideInDown.duration(180)}
-      style={styles.sheet}
-    >
+    <View style={styles.sheet}>
       <View style={styles.header}>
         <Pressable
           onPress={onCancel}
@@ -54,9 +50,9 @@ export function ToolSheet({ title, onApply, onCancel, applying, applyDisabled, c
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <Animated.View entering={FadeIn.duration(150)}>{children}</Animated.View>
+        {children}
       </ScrollView>
-    </Animated.View>
+    </View>
   );
 }
 

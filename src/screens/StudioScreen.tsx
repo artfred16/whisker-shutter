@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image as RNImage,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -17,16 +18,18 @@ import {
   ColorMatrix,
   Group,
   Image as SkiaImage,
-  Mask,
   Path as SkiaPath,
+  Rect as SkiaRect,
   Skia,
   Text as SkiaText,
   matchFont,
+  type SkFont,
   type SkImage,
 } from '@shopify/react-native-skia';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { Button } from '../components/Button';
+import { ColorSwatchRow } from '../components/ColorField';
 import { CropOverlay, type CropOverlayHandle } from '../components/CropOverlay';
 import { LabeledSlider } from '../components/LabeledSlider';
 import { PickPrompt } from '../components/PickPrompt';
@@ -36,14 +39,16 @@ import { ToolBar, type ToolId } from '../components/editor/ToolBar';
 import { ToolSheet } from '../components/editor/ToolSheet';
 import { ZoomPan } from '../components/editor/ZoomPan';
 import { useEditorSession, type EditableImage } from '../editor/EditorSession';
+import { getProject, saveProject } from '../editor/projectStore';
 import { useExport } from '../hooks/useExport';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, radius, spacing } from '../theme';
 import { clamp, fitContain, type Size } from '../utils/geometry';
 import { pickFromCamera, pickFromLibrary } from '../utils/media';
-import { loadSkImage, saveSkImage, type EncodeFormat } from '../utils/skia';
+import { imageHasTransparency, loadSkImage, saveSkImage, type EncodeFormat } from '../utils/skia';
 import { NEUTRAL, PRESETS, toMatrix, type Adjustments } from '../utils/colorMatrix';
 import {
+  buildMaskClip,
   buildPath,
   makeEffectImage,
   renderRetouch,
@@ -52,8 +57,6 @@ import {
 } from '../utils/retouch';
 
 // ---- constants shared with the individual tool screens ----
-type HPos = 'left' | 'center' | 'right';
-type VPos = 'top' | 'middle' | 'bottom';
 type RatioKey = 'free' | 'orig' | '1' | '45' | '34' | '43' | '169' | '916';
 type OutFormat = Exclude<EncodeFormat, never>;
 
@@ -75,28 +78,70 @@ const BRUSH_TOOL_OPTIONS: SegmentOption<'region' | 'pen'>[] = [
 const EFFECT_OPTIONS: SegmentOption<BrushEffect>[] = [
   { label: 'Blur', value: 'blur' }, { label: 'Pixelate', value: 'pixelate' },
 ];
-const TEXT_MODE_OPTIONS: SegmentOption<'text' | 'logo'>[] = [
-  { label: 'Text', value: 'text' }, { label: 'Logo', value: 'logo' },
-];
 const PRESET_OPTIONS = PRESETS.map((p) => ({ label: p.label, value: p.key }));
 const PEN_COLORS = ['#FF5D5D', '#FFBE4F', '#3ECF8E', '#4F8CFF', '#B98CFF', '#FFFFFF', '#111111'];
 const TEXT_COLORS = ['#FFFFFF', '#111111', '#FF5D5D', '#FFBE4F', '#3ECF8E', '#4F8CFF'];
+
+// Cross-platform font families (matchFont falls back to the system default if a
+// family isn't present on the device).
+type FontKey = 'sans' | 'serif' | 'mono' | 'rounded';
+const FONT_OPTIONS: SegmentOption<FontKey>[] = [
+  { label: 'Sans', value: 'sans' },
+  { label: 'Serif', value: 'serif' },
+  { label: 'Mono', value: 'mono' },
+  { label: 'Rounded', value: 'rounded' },
+];
+const FONT_FAMILY: Record<FontKey, string> = {
+  sans: Platform.select({ ios: 'Helvetica', android: 'sans-serif', default: 'sans-serif' }) as string,
+  serif: Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' }) as string,
+  mono: Platform.select({ ios: 'Courier', android: 'monospace', default: 'monospace' }) as string,
+  rounded: Platform.select({
+    ios: 'Arial Rounded MT Bold',
+    android: 'sans-serif-medium',
+    default: 'sans-serif',
+  }) as string,
+};
+
+/** A single text or logo overlay item placed on the image. */
+type TextItem = {
+  id: string;
+  kind: 'text' | 'logo';
+  text: string;
+  font: FontKey;
+  img: SkImage | null; // for logo
+  color: string;
+  sizePct: number; // % of min dimension (text) / used for logo width too
+  opacity: number; // 5..100
+  pos: { x: number; y: number }; // normalized centre
+};
+
+type ItemBox = { id: string; kind: 'text' | 'logo'; x: number; y: number; w: number; h: number };
+
+// Cache SkFonts so a drag/typing/slider re-render doesn't rebuild native font
+// objects every frame (matchFont is an uncached system FontMgr lookup).
+const fontCache = new Map<string, SkFont>();
+function itemFont(item: TextItem, minDim: number): SkFont {
+  const fontSize = Math.max(1, Math.round((item.sizePct / 100) * minDim));
+  const key = `${item.font}_${fontSize}`;
+  let f = fontCache.get(key);
+  if (!f) {
+    f = matchFont({ fontFamily: FONT_FAMILY[item.font], fontSize, fontWeight: 'bold' });
+    fontCache.set(key, f);
+  }
+  return f;
+}
+
+let textItemCounter = 0;
+function newItemId(): string {
+  textItemCounter += 1;
+  return `it_${Date.now().toString(36)}_${textItemCounter}`;
+}
 
 const TOOL_TITLE: Record<ToolId, string> = {
   crop: 'Crop & Rotate', color: 'Color & Filters', blur: 'Blur & Markup',
   text: 'Text & Watermark', resize: 'Resize & Format',
 };
 
-function hOffset(pos: HPos, container: number, item: number, margin: number): number {
-  if (pos === 'left') return margin;
-  if (pos === 'right') return container - item - margin;
-  return (container - item) / 2;
-}
-function vOffset(pos: VPos, container: number, item: number, margin: number): number {
-  if (pos === 'top') return margin;
-  if (pos === 'bottom') return container - item - margin;
-  return (container - item) / 2;
-}
 function signed(v: number): string {
   const r = Math.round(v);
   return r > 0 ? `+${r}` : `${r}`;
@@ -105,10 +150,17 @@ function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
+export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'>) {
   const session = useEditorSession();
   const { busy: exporting, save } = useExport();
   const image = session.image;
+
+  const projectIdParam = route.params?.projectId;
+  // Stays null until the resume actually succeeds, so an exit during/after a
+  // failed load can't overwrite the target project with a stale session.
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [loadingProject, setLoadingProject] = useState<boolean>(!!projectIdParam);
+  const [saving, setSaving] = useState(false);
 
   const [baseImg, setBaseImg] = useState<SkImage | null>(null);
   const [loading, setLoading] = useState(false);
@@ -116,6 +168,85 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
   const [activeTool, setActiveTool] = useState<ToolId | null>(null);
   const [applying, setApplying] = useState(false);
   const frameRef = useRef<Size>({ width: 0, height: 0 });
+  const savingRef = useRef(false);
+  // The persisted working-image uri (on load / last save). If the session image
+  // still equals this, nothing changed and we skip re-saving on exit.
+  const baselineUriRef = useRef<string | null>(null);
+
+  // On open: resume a saved project by id, or start a fresh session otherwise.
+  useEffect(() => {
+    let alive = true;
+    if (projectIdParam) {
+      setLoadingProject(true);
+      getProject(projectIdParam)
+        .then((p) => {
+          if (!alive) return;
+          if (p) {
+            session.load(p.original, p.current);
+            setCurrentProjectId(p.id);
+            baselineUriRef.current = p.current.uri;
+          } else {
+            // Project's files went missing — start clean rather than showing a
+            // stale leftover session.
+            session.end();
+            setCurrentProjectId(null);
+          }
+        })
+        .catch((e) => {
+          // A failed load must clear the leftover session, or an exit would save
+          // the previous project's pixels under this project's id.
+          if (alive) {
+            session.end();
+            setCurrentProjectId(null);
+          }
+          Alert.alert('Could not open project', messageOf(e));
+        })
+        .finally(() => alive && setLoadingProject(false));
+    } else {
+      session.end();
+      setCurrentProjectId(null);
+    }
+    return () => {
+      alive = false;
+    };
+    // Run once on mount; the route param is fixed for this screen instance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Save the project on ANY exit — the X, Android hardware back, or iOS
+  // swipe-back all go through beforeRemove. On failure we stay put so edits
+  // aren't lost. A savingRef guard prevents a double-save on rapid exits.
+  useEffect(() => {
+    const unsub = navigation.addListener('beforeRemove', (e) => {
+      if (savingRef.current) return; // already saved → allow the re-dispatched leave
+      const cur = session.image;
+      const orig = session.original;
+      if (!cur || !orig) return; // nothing to save → allow leave
+      // Resumed project that wasn't edited → don't re-save (would reset its
+      // step count / date and re-sort it to the top).
+      if (currentProjectId && cur.uri === baselineUriRef.current) return;
+      e.preventDefault();
+      savingRef.current = true;
+      setSaving(true);
+      saveProject({ id: currentProjectId, current: cur, original: orig, steps: session.steps })
+        .then((saved) => {
+          setCurrentProjectId(saved.id);
+          baselineUriRef.current = saved.current.uri;
+          navigation.dispatch(e.data.action);
+        })
+        .catch((err) => {
+          savingRef.current = false;
+          setSaving(false);
+          Alert.alert(
+            'Could not save project',
+            `${messageOf(err)}\n\nYour edits are still here — try again.`,
+          );
+        });
+    });
+    return unsub;
+  }, [navigation, session, currentProjectId]);
+
+  const onClose = useCallback(() => navigation.goBack(), [navigation]);
 
   // Color
   const [adj, setAdj] = useState<Adjustments>(NEUTRAL);
@@ -136,14 +267,16 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
   brushRef.current = brush;
   colorRef.current = penColor;
   // Text / watermark
-  const [tMode, setTMode] = useState<'text' | 'logo'>('text');
-  const [text, setText] = useState('© Whisker Shutter');
-  const [textColor, setTextColor] = useState(TEXT_COLORS[0]);
-  const [tOpacity, setTOpacity] = useState(70);
-  const [tSize, setTSize] = useState(8);
-  const [hPos, setHPos] = useState<HPos>('right');
-  const [vPos, setVPos] = useState<VPos>('bottom');
-  const [logoImg, setLogoImg] = useState<SkImage | null>(null);
+  // Text / watermark — multiple draggable items placed directly on the canvas.
+  const [items, setItems] = useState<TextItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null); // text being typed on the canvas
+  const boxesRef = useRef<ItemBox[]>([]);
+  const grabRef = useRef<{ id: string; offX: number; offY: number } | null>(null);
+  // While typing, the on-screen keyboard shrinks the layout; freeze the preview
+  // size so the canvas doesn't scale down ("zoom out") when the keyboard opens.
+  const editingRef = useRef(false);
+  editingRef.current = editingId !== null;
   // Crop
   const [ratioKey, setRatioKey] = useState<RatioKey>('free');
   const [cropImg, setCropImg] = useState<EditableImage | null>(null);
@@ -172,13 +305,23 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
   }, [image?.uri]);
 
   const matrix = useMemo(() => toMatrix(adj), [adj]);
-  const amount = useMemo(
-    () => (effect === 'blur' ? 4 + (strength / 100) * 40 : 6 + (strength / 100) * 54),
-    [effect, strength],
+  const strengthToAmount = useCallback(
+    (s: number) => (effect === 'blur' ? 4 + (s / 100) * 40 : 6 + (s / 100) * 54),
+    [effect],
   );
+  // Debounce the (expensive, full-resolution) effect image so dragging the
+  // strength slider doesn't recompute a whole-image blur/pixelate every frame.
+  const [debouncedStrength, setDebouncedStrength] = useState(55);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedStrength(strength), 110);
+    return () => clearTimeout(t);
+  }, [strength]);
   const effImg = useMemo(
-    () => (activeTool === 'blur' && baseImg ? makeEffectImage(baseImg, effect, amount) : null),
-    [activeTool, baseImg, effect, amount],
+    () =>
+      activeTool === 'blur' && baseImg
+        ? makeEffectImage(baseImg, effect, strengthToAmount(debouncedStrength))
+        : null,
+    [activeTool, baseImg, effect, debouncedStrength, strengthToAmount],
   );
 
   // ---- brush drawing callbacks ----
@@ -199,33 +342,149 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
     currentRef.current = st;
     setCurrent(st);
   }, []);
-  const endStroke = useCallback(() => {
+  // Commit only on a successful drag end; clear on any finalize (incl. cancel).
+  const commitStroke = useCallback(() => {
     const c = currentRef.current;
-    currentRef.current = null;
     if (c && c.points.length > 0) setStrokes((s) => [...s, c]);
+  }, []);
+  const clearCurrent = useCallback(() => {
+    currentRef.current = null;
     setCurrent(null);
   }, []);
   const drawGesture = useMemo(
     () =>
       Gesture.Pan()
         .maxPointers(1)
-        .minDistance(0)
-        .onBegin((e) => runOnJS(startStroke)(e.x, e.y))
+        // Require a small drag: a tap (or the first finger of a pinch / a
+        // double-tap-to-reset) must NOT deposit a stray stroke. Commit only on a
+        // *successful* end — an active drag cancelled by a 2nd finger (to pinch)
+        // fires onEnd with success=false and must be discarded, not committed.
+        .minDistance(6)
+        .onStart((e) => runOnJS(startStroke)(e.x, e.y))
         .onUpdate((e) => runOnJS(appendStroke)(e.x, e.y))
-        .onFinalize(() => runOnJS(endStroke)()),
-    [startStroke, appendStroke, endStroke],
+        .onEnd((_e, success) => {
+          if (success) runOnJS(commitStroke)();
+        })
+        .onFinalize(() => runOnJS(clearCurrent)()),
+    [startStroke, appendStroke, commitStroke, clearCurrent],
   );
+
+  // ---- text/logo: select + drag + inline-edit items on the canvas ----
+  const hitAt = useCallback((x: number, y: number): ItemBox | null => {
+    const boxes = boxesRef.current;
+    const pad = 14;
+    for (let i = boxes.length - 1; i >= 0; i -= 1) {
+      const b = boxes[i];
+      if (x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad) {
+        return b;
+      }
+    }
+    return null;
+  }, []);
+  const grabStart = useCallback(
+    (x: number, y: number) => {
+      const b = hitAt(x, y);
+      setSelectedId(b?.id ?? null);
+      setEditingId(null); // dragging never edits
+      grabRef.current = b ? { id: b.id, offX: x - (b.x + b.w / 2), offY: y - (b.y + b.h / 2) } : null;
+    },
+    [hitAt],
+  );
+  const grabMove = useCallback((x: number, y: number) => {
+    const g = grabRef.current;
+    const frame = frameRef.current;
+    if (!g || frame.width < 1) return;
+    const cx = (x - g.offX) / frame.width;
+    const cy = (y - g.offY) / frame.height;
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === g.id ? { ...it, pos: { x: clamp(cx, 0.02, 0.98), y: clamp(cy, 0.02, 0.98) } } : it,
+      ),
+    );
+  }, []);
+  const grabEnd = useCallback(() => {
+    grabRef.current = null;
+  }, []);
+  // Tapping a text item opens it for inline editing; tapping a logo just selects it.
+  const tapSelect = useCallback(
+    (x: number, y: number) => {
+      const b = hitAt(x, y);
+      setSelectedId(b?.id ?? null);
+      setEditingId(b && b.kind === 'text' ? b.id : null);
+    },
+    [hitAt],
+  );
+
+  const textGesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .maxPointers(1)
+      .minDistance(6)
+      .onStart((e) => runOnJS(grabStart)(e.x, e.y))
+      .onUpdate((e) => runOnJS(grabMove)(e.x, e.y))
+      .onFinalize(() => runOnJS(grabEnd)());
+    const tap = Gesture.Tap()
+      .maxDuration(250)
+      .onEnd((e, success) => {
+        if (success) runOnJS(tapSelect)(e.x, e.y);
+      });
+    return Gesture.Exclusive(pan, tap);
+  }, [grabStart, grabMove, grabEnd, tapSelect]);
+
+  const addText = useCallback(() => {
+    const id = newItemId();
+    setItems((prev) => [
+      ...prev,
+      { id, kind: 'text', text: '', font: 'sans', img: null, color: '#FFFFFF', sizePct: 8, opacity: 100, pos: { x: 0.5, y: 0.5 } },
+    ]);
+    setSelectedId(id);
+    setEditingId(id); // open the keyboard to type right away
+  }, []);
+  const addLogo = useCallback(async () => {
+    const picked = await pickFromLibrary();
+    if (!picked) return;
+    try {
+      const img = await loadSkImage(picked.uri);
+      const id = newItemId();
+      setItems((prev) => [
+        ...prev,
+        { id, kind: 'logo', text: '', font: 'sans', img, color: '#FFFFFF', sizePct: 24, opacity: 100, pos: { x: 0.5, y: 0.5 } },
+      ]);
+      setSelectedId(id);
+    } catch (e) {
+      Alert.alert('Could not load logo', messageOf(e));
+    }
+  }, []);
+  const updateItem = useCallback((id: string, patch: Partial<TextItem>) => {
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  }, []);
+  const deleteItem = useCallback((id: string) => {
+    setItems((prev) => prev.filter((it) => it.id !== id));
+    setSelectedId((cur) => (cur === id ? null : cur));
+    setEditingId((cur) => (cur === id ? null : cur));
+  }, []);
 
   // ---- tool open / cancel ----
   const openTool = useCallback(
     (id: ToolId) => {
+      // Re-tapping the active tool must not wipe in-progress edits.
+      if (id === activeTool) return;
       if (id === 'color') { setAdj(NEUTRAL); setPresetKey('none'); }
       if (id === 'blur') { setStrokes([]); setCurrent(null); currentRef.current = null; setBTool('region'); }
+      if (id === 'text') {
+        // Start with one empty text box, focused and ready to type — nothing is
+        // committed until the user actually types.
+        const tid = newItemId();
+        setItems([
+          { id: tid, kind: 'text', text: '', font: 'sans', img: null, color: '#FFFFFF', sizePct: 8, opacity: 100, pos: { x: 0.5, y: 0.5 } },
+        ]);
+        setSelectedId(tid);
+        setEditingId(tid);
+      }
       if (id === 'crop') { setCropImg(image); setRatioKey('free'); }
       if (id === 'resize') { setFormat('jpeg'); setQuality(90); setScale(100); }
       setActiveTool(id);
     },
-    [image],
+    [image, activeTool],
   );
   const cancelTool = useCallback(() => {
     setActiveTool(null);
@@ -233,6 +492,10 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
     setStrokes([]);
     setCurrent(null);
     currentRef.current = null;
+    setItems([]);
+    setSelectedId(null);
+    setEditingId(null);
+    grabRef.current = null;
   }, []);
 
   const cropTransform = useCallback(
@@ -255,16 +518,6 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
     [cropImg, cropBusy],
   );
 
-  const pickLogo = useCallback(async () => {
-    const picked = await pickFromLibrary();
-    if (!picked) return;
-    try {
-      setLogoImg(await loadSkImage(picked.uri));
-    } catch (e) {
-      Alert.alert('Could not load logo', messageOf(e));
-    }
-  }, []);
-
   // ---- per-tool full-resolution producers ----
   const produceActiveTool = useCallback(async (): Promise<EditableImage> => {
     if (activeTool === 'color') {
@@ -278,14 +531,19 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
       paint.setColorFilter(Skia.ColorFilter.MakeMatrix(matrix));
       canvas.drawImage(baseImg, 0, 0, paint);
       surface.flush();
-      return { uri: saveSkImage(surface.makeImageSnapshot(), 'jpeg', 95), width: w, height: h };
+      // Preserve transparency (PNG) only when the image really has transparent
+      // pixels; otherwise JPEG keeps photos small.
+      const fmt = imageHasTransparency(baseImg) ? 'png' : 'jpeg';
+      return { uri: saveSkImage(surface.makeImageSnapshot(), fmt, 95), width: w, height: h };
     }
     if (activeTool === 'blur') {
-      if (!baseImg || !effImg) throw new Error('Image is not ready yet.');
+      if (!baseImg) throw new Error('Image is not ready yet.');
       const frame = frameRef.current;
       const all = current ? [...strokes, current] : strokes;
       if (all.length === 0) throw new Error('Draw on the image first.');
-      const uri = renderRetouch(baseImg, effImg, frame, all);
+      // Recompute the effect at the current strength so Apply matches the slider.
+      const finalEff = makeEffectImage(baseImg, effect, strengthToAmount(strength));
+      const uri = renderRetouch(baseImg, finalEff, frame, all);
       return { uri, width: baseImg.width(), height: baseImg.height() };
     }
     if (activeTool === 'text') {
@@ -296,28 +554,31 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
       if (!surface) throw new Error('Could not allocate a canvas for this image.');
       const canvas = surface.getCanvas();
       canvas.drawImage(baseImg, 0, 0);
-      const margin = 0.03 * Math.min(W, H);
-      if (tMode === 'text' && text.trim().length > 0) {
-        const fontSize = (tSize / 100) * Math.min(W, H);
-        const skFont = matchFont({ fontFamily: 'sans-serif', fontSize, fontWeight: 'bold' });
-        const metrics = skFont.getMetrics();
-        const tw = skFont.measureText(text).width;
-        const th = metrics.descent - metrics.ascent;
-        const paint = Skia.Paint();
-        paint.setColor(Skia.Color(textColor));
-        paint.setAlphaf(tOpacity / 100);
-        canvas.drawText(text, hOffset(hPos, W, tw, margin), vOffset(vPos, H, th, margin) - metrics.ascent, paint, skFont);
-      } else if (tMode === 'logo' && logoImg) {
-        const lw = Math.min((tSize / 100) * W * 3, W * 0.9);
-        const lh = lw * (logoImg.height() / logoImg.width());
-        const paint = Skia.Paint();
-        paint.setAlphaf(tOpacity / 100);
-        canvas.drawImageRect(
-          logoImg,
-          Skia.XYWHRect(0, 0, logoImg.width(), logoImg.height()),
-          Skia.XYWHRect(hOffset(hPos, W, lw, margin), vOffset(vPos, H, lh, margin), lw, lh),
-          paint,
-        );
+      const minDim = Math.min(W, H);
+      for (const it of items) {
+        const cx = it.pos.x * W;
+        const cy = it.pos.y * H;
+        if (it.kind === 'text' && it.text.trim().length > 0) {
+          const skFont = itemFont(it, minDim);
+          const metrics = skFont.getMetrics();
+          const tw = skFont.measureText(it.text).width;
+          const th = metrics.descent - metrics.ascent;
+          const paint = Skia.Paint();
+          paint.setColor(Skia.Color(it.color));
+          paint.setAlphaf(it.opacity / 100);
+          canvas.drawText(it.text, cx - tw / 2, cy - th / 2 - metrics.ascent, paint, skFont);
+        } else if (it.kind === 'logo' && it.img) {
+          const lw = Math.min((it.sizePct / 100) * W * 3, W * 0.95);
+          const lh = lw * (it.img.height() / it.img.width());
+          const paint = Skia.Paint();
+          paint.setAlphaf(it.opacity / 100);
+          canvas.drawImageRect(
+            it.img,
+            Skia.XYWHRect(0, 0, it.img.width(), it.img.height()),
+            Skia.XYWHRect(cx - lw / 2, cy - lh / 2, lw, lh),
+            paint,
+          );
+        }
       }
       surface.flush();
       return { uri: saveSkImage(surface.makeImageSnapshot(), 'png'), width: W, height: H };
@@ -338,7 +599,14 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
         ctx = ctx.crop({ originX, originY, width, height });
       }
       const rendered = await ctx.renderAsync();
-      const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.95 });
+      // Keep alpha (PNG) if the source has transparency. When the Skia decode
+      // isn't ready (baseImg null — e.g. a HEIC source Skia can't decode, which is
+      // always opaque), fall back to the crop source's extension.
+      const cropHasAlpha = baseImg ? imageHasTransparency(baseImg) : /\.(png|webp)$/i.test(src.uri);
+      const saved = await rendered.saveAsync({
+        format: cropHasAlpha ? SaveFormat.PNG : SaveFormat.JPEG,
+        compress: 0.95,
+      });
       return { uri: saved.uri, width: saved.width, height: saved.height };
     }
     // resize / format
@@ -355,7 +623,7 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
     const fmt = format === 'png' ? SaveFormat.PNG : format === 'webp' ? SaveFormat.WEBP : SaveFormat.JPEG;
     const saved = await rendered.saveAsync({ format: fmt, compress: format === 'png' ? 1 : quality / 100 });
     return { uri: saved.uri, width: saved.width, height: saved.height };
-  }, [activeTool, baseImg, matrix, effImg, strokes, current, tMode, text, textColor, tOpacity, tSize, hPos, vPos, logoImg, cropImg, image, scale, format, quality]);
+  }, [activeTool, baseImg, matrix, effect, strength, strengthToAmount, strokes, current, items, cropImg, image, scale, format, quality]);
 
   const applyTool = useCallback(async () => {
     if (!activeTool || !image) return;
@@ -382,13 +650,22 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
     if (p) session.begin({ uri: p.uri, width: p.width, height: p.height });
   }, [session]);
 
+  if (loadingProject) {
+    return (
+      <View style={[styles.root, styles.loadingFull]}>
+        <ActivityIndicator color={colors.text} />
+      </View>
+    );
+  }
+
   if (!image) {
     return (
       <PickPrompt
-        title="Studio"
+        title="New project"
         subtitle="Pick one photo, then crop, color, blur, add text and export — every edit stacks on the last."
         onLibrary={startFromLibrary}
         onCamera={startFromCamera}
+        onClose={() => navigation.goBack()}
       />
     );
   }
@@ -399,29 +676,46 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
   const dw = fit.width;
   const dh = fit.height;
 
+  // The text item currently being typed on the canvas (if any).
+  const editingItem =
+    activeTool === 'text' && editingId
+      ? items.find((it) => it.id === editingId && it.kind === 'text') ?? null
+      : null;
+  const editFontSize = editingItem ? Math.max(10, (editingItem.sizePct / 100) * Math.min(dw, dh)) : 0;
+
+  // While a tool is mid-edit the working image must stay put: locking history and
+  // "Change photo" prevents committing an edit built from a since-changed image.
+  const toolActive = activeTool !== null;
+
   const canApply =
     activeTool === 'crop'
-      ? !!cropImg
+      ? !!cropImg && !cropBusy
       : activeTool === 'resize'
         ? true
         : activeTool === 'blur'
           ? !!baseImg && (strokes.length > 0 || current !== null)
           : activeTool === 'text'
-            ? !!baseImg && ((tMode === 'text' && text.trim().length > 0) || (tMode === 'logo' && !!logoImg))
+            ? !!baseImg &&
+              items.some(
+                (it) =>
+                  (it.kind === 'text' && it.text.trim().length > 0) ||
+                  (it.kind === 'logo' && !!it.img),
+              )
             : !!baseImg; // color
 
   return (
     <View style={styles.root}>
       <EditorTopBar
-        onClose={() => navigation.goBack()}
+        onClose={onClose}
         onUndo={session.undo}
         onRedo={session.redo}
         onReset={session.reset}
         onExport={() => save(async () => image.uri)}
-        canUndo={session.canUndo}
-        canRedo={session.canRedo}
-        canReset={session.steps > 0}
+        canUndo={session.canUndo && !toolActive}
+        canRedo={session.canRedo && !toolActive}
+        canReset={session.steps > 0 && !toolActive}
         exporting={exporting}
+        locked={toolActive}
       />
 
       <View style={styles.infoRow}>
@@ -430,14 +724,23 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
           {'  ·  '}
           {previewImage.width}×{previewImage.height}
         </Text>
-        <Pressable onPress={startFromLibrary} hitSlop={8}>
-          <Text style={styles.change}>Change photo</Text>
-        </Pressable>
+        {!toolActive && (
+          <Pressable onPress={startFromLibrary} hitSlop={8}>
+            <Text style={styles.change}>Change photo</Text>
+          </Pressable>
+        )}
       </View>
 
-      <View style={styles.stage} onLayout={(e) => setBox(e.nativeEvent.layout)}>
+      <View
+        style={styles.stage}
+        onLayout={(e) => {
+          // Ignore the keyboard-driven shrink while editing so the preview keeps
+          // its size and zoom state.
+          if (!editingRef.current) setBox(e.nativeEvent.layout);
+        }}
+      >
         {dw > 1 && dh > 1 && (
-          <ZoomPan width={dw} height={dh}>
+          <ZoomPan width={dw} height={dh} resetKey={previewImage.uri}>
             {activeTool === 'crop' && cropImg ? (
               <View style={{ width: dw, height: dh }}>
                 <RNImage
@@ -459,6 +762,39 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
                   <Canvas style={{ width: dw, height: dh }}>{renderCanvasLayer()}</Canvas>
                 </View>
               </GestureDetector>
+            ) : activeTool === 'text' ? (
+              <View style={{ width: dw, height: dh }}>
+                <Canvas style={{ width: dw, height: dh }}>{renderCanvasLayer()}</Canvas>
+                {/* Transparent gesture layer for select/drag; the input (below) sits on top when editing. */}
+                <GestureDetector gesture={textGesture}>
+                  <View style={StyleSheet.absoluteFill} />
+                </GestureDetector>
+                {editingItem && (
+                  <TextInput
+                    value={editingItem.text}
+                    onChangeText={(t) => updateItem(editingItem.id, { text: t })}
+                    autoFocus
+                    selectTextOnFocus
+                    returnKeyType="done"
+                    blurOnSubmit
+                    onSubmitEditing={() => setEditingId(null)}
+                    onBlur={() => setEditingId(null)}
+                    placeholder="Type…"
+                    placeholderTextColor="rgba(180,180,180,0.7)"
+                    style={[
+                      styles.canvasInput,
+                      {
+                        left: editingItem.pos.x * dw - dw / 2,
+                        top: editingItem.pos.y * dh - editFontSize * 0.72,
+                        width: dw,
+                        fontSize: editFontSize,
+                        color: editingItem.color,
+                        fontFamily: FONT_FAMILY[editingItem.font],
+                      },
+                    ]}
+                  />
+                )}
+              </View>
             ) : (
               <View style={{ width: dw, height: dh }}>
                 <Canvas style={{ width: dw, height: dh }}>{renderCanvasLayer()}</Canvas>
@@ -491,6 +827,13 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
       )}
 
       <ToolBar active={activeTool} onSelect={openTool} />
+
+      {saving && (
+        <View style={styles.savingOverlay}>
+          <ActivityIndicator color={colors.text} />
+          <Text style={styles.savingText}>Saving project…</Text>
+        </View>
+      )}
     </View>
   );
 
@@ -514,18 +857,11 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
         <>
           {base}
           {maskStrokes.length > 0 && effImg && (
-            <Mask
-              mode="alpha"
-              mask={
-                <Group>
-                  {maskStrokes.map((st, i) => (
-                    <SkiaPath key={`m${i}`} path={buildPath(st.points)} style="stroke" strokeWidth={st.width} strokeCap="round" strokeJoin="round" color="white" />
-                  ))}
-                </Group>
-              }
-            >
+            // Clip the effect image to the brushed strokes' outline so it shows
+            // ONLY where the user painted (matches the exported result).
+            <Group clip={buildMaskClip(maskStrokes)}>
               <SkiaImage image={effImg} x={0} y={0} width={dw} height={dh} fit="fill" />
-            </Mask>
+            </Group>
           )}
           {penStrokes.map((st, i) => (
             <SkiaPath key={`p${i}`} path={buildPath(st.points)} style="stroke" strokeWidth={st.width} strokeCap="round" strokeJoin="round" color={st.color} />
@@ -534,31 +870,47 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
       );
     }
     if (activeTool === 'text') {
-      const margin = 0.03 * Math.min(dw, dh);
-      let textEl = null;
-      let logoEl = null;
-      if (tMode === 'text' && text.trim().length > 0) {
-        const fontSize = (tSize / 100) * Math.min(dw, dh);
-        const skFont = matchFont({ fontFamily: 'sans-serif', fontSize, fontWeight: 'bold' });
-        const metrics = skFont.getMetrics();
-        const tw = skFont.measureText(text).width;
-        const th = metrics.descent - metrics.ascent;
-        textEl = (
-          <SkiaText x={hOffset(hPos, dw, tw, margin)} y={vOffset(vPos, dh, th, margin) - metrics.ascent} text={text} font={skFont} color={textColor} />
-        );
+      const minDim = Math.min(dw, dh);
+      const boxes: ItemBox[] = [];
+      const els: React.ReactNode[] = [];
+      for (const it of items) {
+        const cx = it.pos.x * dw;
+        const cy = it.pos.y * dh;
+        if (it.kind === 'text') {
+          const skFont = itemFont(it, minDim);
+          const metrics = skFont.getMetrics();
+          const tw = skFont.measureText(it.text || ' ').width;
+          const th = metrics.descent - metrics.ascent;
+          boxes.push({ id: it.id, kind: 'text', x: cx - tw / 2, y: cy - th / 2, w: tw, h: th });
+          // While editing this item, the native TextInput shows the text instead.
+          if (it.text.trim().length > 0 && it.id !== editingId) {
+            els.push(
+              <Group key={it.id} opacity={it.opacity / 100}>
+                <SkiaText x={cx - tw / 2} y={cy - th / 2 - metrics.ascent} text={it.text} font={skFont} color={it.color} />
+              </Group>,
+            );
+          }
+        } else if (it.img) {
+          const lw = Math.min((it.sizePct / 100) * dw * 3, dw * 0.95);
+          const lh = lw * (it.img.height() / it.img.width());
+          boxes.push({ id: it.id, kind: 'logo', x: cx - lw / 2, y: cy - lh / 2, w: lw, h: lh });
+          els.push(
+            <Group key={it.id} opacity={it.opacity / 100}>
+              <SkiaImage image={it.img} x={cx - lw / 2} y={cy - lh / 2} width={lw} height={lh} fit="fill" />
+            </Group>,
+          );
+        }
       }
-      if (tMode === 'logo' && logoImg) {
-        const lw = Math.min((tSize / 100) * dw * 3, dw * 0.9);
-        const lh = lw * (logoImg.height() / logoImg.width());
-        logoEl = <SkiaImage image={logoImg} x={hOffset(hPos, dw, lw, margin)} y={vOffset(vPos, dh, lh, margin)} width={lw} height={lh} fit="fill" />;
-      }
+      // Side-effect during render is OK for a ref (used by the gesture hit-test).
+      boxesRef.current = boxes;
+      const sel = boxes.find((b) => b.id === selectedId);
       return (
         <>
           {base}
-          <Group opacity={tOpacity / 100}>
-            {textEl}
-            {logoEl}
-          </Group>
+          {els}
+          {sel && (
+            <SkiaRect x={sel.x - 6} y={sel.y - 6} width={sel.w + 12} height={sel.h + 12} style="stroke" strokeWidth={2} color={colors.primary} />
+          )}
         </>
       );
     }
@@ -599,7 +951,7 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
             </>
           ) : (
             <>
-              <Swatches colors={PEN_COLORS} value={penColor} onChange={setPenColor} />
+              <ColorSwatchRow value={penColor} presets={PEN_COLORS} onChange={setPenColor} />
               <LabeledSlider label="Brush size" value={brush} min={4} max={60} format={(v) => `${Math.round(v)}px`} onChange={setBrush} resetTo={20} />
             </>
           )}
@@ -611,20 +963,37 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
       );
     }
     if (activeTool === 'text') {
+      const sel = items.find((it) => it.id === selectedId) ?? null;
       return (
         <>
-          <Segmented options={TEXT_MODE_OPTIONS} value={tMode} onChange={setTMode} />
-          {tMode === 'text' ? (
+          <View style={styles.rowButtons}>
+            <View style={styles.grow}>
+              <Button title="Add text" icon="add" variant="secondary" onPress={addText} fullWidth />
+            </View>
+            <View style={styles.grow}>
+              <Button title="Add logo" icon="image-outline" variant="secondary" onPress={addLogo} fullWidth />
+            </View>
+          </View>
+
+          {!sel ? (
+            <Text style={styles.hint}>Tap a text or logo on the image to edit it, or add one above.</Text>
+          ) : sel.kind === 'text' ? (
             <>
-              <TextInput value={text} onChangeText={setText} placeholder="Watermark text" placeholderTextColor={colors.textFaint} style={styles.input} />
-              <Swatches colors={TEXT_COLORS} value={textColor} onChange={setTextColor} />
+              <Text style={styles.hint}>Tap the text on the image to edit the words.</Text>
+              <Segmented options={FONT_OPTIONS} value={sel.font} onChange={(f) => updateItem(sel.id, { font: f })} scroll />
+              <ColorSwatchRow value={sel.color} presets={TEXT_COLORS} onChange={(c) => updateItem(sel.id, { color: c })} />
+              <LabeledSlider label="Size" value={sel.sizePct} min={3} max={30} format={(v) => `${Math.round(v)}%`} onChange={(v) => updateItem(sel.id, { sizePct: v })} resetTo={8} />
+              <LabeledSlider label="Opacity" value={sel.opacity} min={5} max={100} format={(v) => `${Math.round(v)}%`} onChange={(v) => updateItem(sel.id, { opacity: v })} resetTo={100} />
+              <Button title="Delete text" icon="trash-outline" variant="ghost" onPress={() => deleteItem(sel.id)} fullWidth />
             </>
           ) : (
-            <Button title={logoImg ? 'Change logo image' : 'Choose logo image'} icon="image-outline" variant="secondary" onPress={pickLogo} fullWidth />
+            <>
+              <Text style={styles.hint}>Drag the logo on the image to position it.</Text>
+              <LabeledSlider label="Size" value={sel.sizePct} min={5} max={60} format={(v) => `${Math.round(v)}%`} onChange={(v) => updateItem(sel.id, { sizePct: v })} resetTo={24} />
+              <LabeledSlider label="Opacity" value={sel.opacity} min={5} max={100} format={(v) => `${Math.round(v)}%`} onChange={(v) => updateItem(sel.id, { opacity: v })} resetTo={100} />
+              <Button title="Delete logo" icon="trash-outline" variant="ghost" onPress={() => deleteItem(sel.id)} fullWidth />
+            </>
           )}
-          <PositionGrid hPos={hPos} vPos={vPos} onChange={(h, v) => { setHPos(h); setVPos(v); }} />
-          <LabeledSlider label="Size" value={tSize} min={3} max={20} format={(v) => `${Math.round(v)}%`} onChange={setTSize} resetTo={8} />
-          <LabeledSlider label="Opacity" value={tOpacity} min={5} max={100} format={(v) => `${Math.round(v)}%`} onChange={setTOpacity} resetTo={70} />
         </>
       );
     }
@@ -658,43 +1027,12 @@ export default function StudioScreen({ navigation }: ScreenProps<'Studio'>) {
   }
 }
 
-function Swatches({ colors: list, value, onChange }: { colors: string[]; value: string; onChange: (c: string) => void }) {
-  return (
-    <View style={styles.swatchRow}>
-      {list.map((c) => (
-        <Pressable key={c} onPress={() => onChange(c)} style={[styles.swatch, { backgroundColor: c }, value === c && styles.swatchActive]} />
-      ))}
-    </View>
-  );
-}
-
 function TransformButton({ icon, label, onPress, disabled }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => [styles.tBtn, pressed && styles.pressed, disabled && styles.tBtnDisabled]}>
       <Ionicons name={icon} size={20} color={colors.text} />
       <Text style={styles.tLabel}>{label}</Text>
     </Pressable>
-  );
-}
-
-function PositionGrid({ hPos, vPos, onChange }: { hPos: HPos; vPos: VPos; onChange: (h: HPos, v: VPos) => void }) {
-  const hs: HPos[] = ['left', 'center', 'right'];
-  const vs: VPos[] = ['top', 'middle', 'bottom'];
-  return (
-    <View style={styles.grid}>
-      {vs.map((v) => (
-        <View key={v} style={styles.gridRow}>
-          {hs.map((h) => {
-            const active = h === hPos && v === vPos;
-            return (
-              <Pressable key={`${h}-${v}`} onPress={() => onChange(h, v)} style={[styles.cell, active && styles.cellActive]}>
-                <View style={[styles.dot, active && styles.dotActive]} />
-              </Pressable>
-            );
-          })}
-        </View>
-      ))}
-    </View>
   );
 }
 
@@ -708,9 +1046,22 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
   },
   info: { color: colors.textDim, fontSize: font.small, fontWeight: '600' },
-  change: { color: colors.primary, fontSize: font.small, fontWeight: '700' },
+  change: { color: colors.accent, fontSize: font.small, fontWeight: '700' },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   loadingOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  loadingFull: { alignItems: 'center', justifyContent: 'center' },
+  savingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(11,14,20,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+  },
+  savingText: { color: colors.text, fontSize: font.body, fontWeight: '600' },
   hint: { color: colors.textDim, fontSize: font.small },
   input: {
     backgroundColor: colors.surfaceAlt,
@@ -721,6 +1072,13 @@ const styles = StyleSheet.create({
     fontSize: font.body,
     borderWidth: 1,
     borderColor: colors.border,
+  },
+  canvasInput: {
+    position: 'absolute',
+    textAlign: 'center',
+    fontWeight: '800',
+    padding: 0,
+    includeFontPadding: false,
   },
   swatchRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
   swatch: { width: 34, height: 34, borderRadius: radius.pill, borderWidth: 2, borderColor: 'transparent' },

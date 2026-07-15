@@ -5,7 +5,10 @@ export type ToolParams = { studio?: boolean } | undefined;
 
 export type RootStackParamList = {
   Home: undefined;
-  Studio: undefined;
+  About: undefined;
+  Projects: undefined;
+  /** Open a saved project by id, or start fresh when omitted. */
+  Studio: { projectId?: string } | undefined;
   Convert: ToolParams;
   Crop: ToolParams;
   Color: ToolParams;

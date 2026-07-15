@@ -54,7 +54,9 @@ const styles = StyleSheet.create({
     padding: 4,
     gap: 4,
   },
-  scrollContent: { gap: spacing.sm, paddingVertical: 2 },
+  // `gap` is unreliable in a horizontal ScrollView's contentContainerStyle;
+  // the scroll items carry their own marginRight instead (see itemScroll).
+  scrollContent: { paddingVertical: 2, paddingRight: spacing.sm },
   item: {
     flex: 1,
     paddingVertical: spacing.sm,
@@ -66,8 +68,9 @@ const styles = StyleSheet.create({
     flex: 0,
     paddingHorizontal: spacing.lg,
     backgroundColor: colors.surfaceAlt,
+    marginRight: spacing.sm,
   },
   itemActive: { backgroundColor: colors.primary },
   label: { color: colors.textDim, fontSize: font.small, fontWeight: '600' },
-  labelActive: { color: '#0B1120', fontWeight: '800' },
+  labelActive: { color: '#26150A', fontWeight: '800' },
 });

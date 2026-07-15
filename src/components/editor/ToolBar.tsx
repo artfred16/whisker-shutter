@@ -49,7 +49,7 @@ export function ToolBar({ active, onSelect }: Props) {
                 <Ionicons
                   name={tool.icon}
                   size={22}
-                  color={isActive ? '#0B1120' : colors.text}
+                  color={isActive ? '#26150A' : colors.text}
                 />
               </View>
               <Text style={[styles.label, isActive && styles.labelActive]}>{tool.label}</Text>
@@ -68,8 +68,10 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     paddingTop: spacing.sm,
   },
-  content: { paddingHorizontal: spacing.lg, gap: spacing.xl },
-  item: { alignItems: 'center', gap: 4, width: 56 },
+  // NB: `gap` is unreliable in a horizontal ScrollView's contentContainerStyle,
+  // so space the items with an explicit marginRight instead.
+  content: { paddingHorizontal: spacing.lg },
+  item: { alignItems: 'center', gap: 4, width: 56, marginRight: spacing.xl },
   iconWrap: {
     width: 48,
     height: 48,
