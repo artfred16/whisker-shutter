@@ -22,9 +22,9 @@ docs/promotion/
 | Asset | iOS | Android |
 | --- | --- | --- |
 | Store icon | ✅ `AppStore-icon-1024.png` (1024², no alpha) | ✅ `PlayStore-icon-512.png` (512²) |
-| Feature graphic | n/a | ⚠️ **must design** (1024×500) |
-| Phone screenshots | ⬜ capture (≥1) | ⬜ capture (≥2) |
-| Tablet screenshots | ⬜ iPad 13" **required** (app supports tablet) | ⬜ optional (recommended) |
+| Feature graphic | n/a | ✅ generated (1024×500) |
+| Phone screenshots | ✅ 6 generated (6.9") | ✅ 6 generated (1080×2400) |
+| Tablet screenshots | ✅ iPad 13" ×6 generated | — |
 
 The two store icons were generated from `assets/icon.png` and are ready to
 upload. Screenshots and the Android feature graphic still need to be produced.

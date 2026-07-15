@@ -13,7 +13,7 @@ listing**. Text fields are in [release doc §6](../../releases/1.0.0.md).
 
 | File (target) | Spec | Status |
 | --- | --- | --- |
-| `feature-graphic/feature-graphic-1024x500.png` | **1024 × 500**, PNG or JPEG, **no alpha/transparency** | ⚠️ **Required** to publish — not yet created |
+| `feature-graphic/feature-graphic-1024x500.png` | **1024 × 500**, PNG or JPEG | ✅ generated (brand design) |
 
 The feature graphic is the banner shown at the top of the Play listing. It needs
 real design (logo + tagline on the brand background `#0B0E14`), so it isn't
@@ -38,8 +38,8 @@ Use the same sample photo across shots; see the shot list in the
 ## Minimum to submit
 
 - [x] App icon 512×512 (`app-icon/`)
-- [ ] Feature graphic 1024×500 (`feature-graphic/`)
-- [ ] ≥ 2 phone screenshots (`screenshots/phone/`)
+- [x] Feature graphic 1024×500 (`feature-graphic/`)
+- [x] 6 phone screenshots (`screenshots/phone/`)
 
 ## Not needed for this app
 
