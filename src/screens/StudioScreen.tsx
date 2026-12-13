@@ -527,6 +527,76 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     return () => sub.remove();
   }, [activeTool, applying, cancelTool]);
 
+  // ---- global undo/redo ----
+  // The top-bar Undo/Redo work everywhere. Inside a tool they step through that tool's
+  // own changes (strokes, text items, crop transforms, sliders, presets); with nothing
+  // left in the tool, Undo closes it and steps back through the committed edits.
+  type ToolSnap = {
+    adj: Adjustments; presetKey: string; strength: number; strokes: Stroke[]; items: TextItem[];
+    cropImg: EditableImage | null; ratioKey: RatioKey; format: OutFormat; quality: number; scale: number;
+  };
+  const snap = useMemo<ToolSnap>(
+    () => ({ adj, presetKey, strength, strokes, items, cropImg, ratioKey, format, quality, scale }),
+    [adj, presetKey, strength, strokes, items, cropImg, ratioKey, format, quality, scale],
+  );
+  const hist = useRef<{ tool: ToolId | null; past: ToolSnap[]; future: ToolSnap[]; last: ToolSnap | null; t: number }>(
+    { tool: null, past: [], future: [], last: null, t: 0 },
+  );
+  const [, setHistVersion] = useState(0);
+  useEffect(() => {
+    const h = hist.current;
+    if (activeTool !== h.tool) {
+      // A tool opened, closed or switched: its history starts fresh.
+      h.tool = activeTool; h.past = []; h.future = []; h.last = activeTool ? snap : null; h.t = 0;
+      setHistVersion((v) => v + 1);
+      return;
+    }
+    if (!activeTool || !h.last || sameSnap(h.last, snap)) { h.last = snap; return; }
+    const now = Date.now();
+    // Discrete actions are one step each; slider drags and typing within 600ms merge
+    // into one step so Undo doesn't crawl back one pixel or letter at a time.
+    const discrete =
+      h.last.strokes !== snap.strokes || h.last.cropImg !== snap.cropImg || h.last.ratioKey !== snap.ratioKey ||
+      h.last.format !== snap.format || h.last.presetKey !== snap.presetKey || h.last.items.length !== snap.items.length;
+    if (discrete || h.past.length === 0 || now - h.t > 600) h.past.push(h.last);
+    h.future = [];
+    h.t = now;
+    h.last = snap;
+    setHistVersion((v) => v + 1);
+  }, [activeTool, snap]);
+
+  const restoreSnap = useCallback((x: ToolSnap) => {
+    hist.current.last = x;
+    setAdj(x.adj); setPresetKey(x.presetKey); setStrength(x.strength); setStrokes(x.strokes); setItems(x.items);
+    setCropImg(x.cropImg); setRatioKey(x.ratioKey); setFormat(x.format); setQuality(x.quality); setScale(x.scale);
+    currentRef.current = null; setCurrent(null);
+    setEditingId(null);
+    setSelectedId((id) => (id && x.items.some((it) => it.id === id) ? id : null));
+    setHistVersion((v) => v + 1);
+  }, []);
+
+  const toolPast = activeTool ? hist.current.past.length : 0;
+  const toolFuture = activeTool ? hist.current.future.length : 0;
+  const globalUndo = useCallback(() => {
+    const h = hist.current;
+    if (activeTool) {
+      const prev = h.past.pop();
+      if (prev && h.last) { h.future.push(h.last); restoreSnap(prev); return; }
+      cancelTool(); // nothing to undo inside the tool: leave it and undo the last edit
+    }
+    if (session.canUndo) session.undo();
+  }, [activeTool, cancelTool, restoreSnap, session]);
+  const globalRedo = useCallback(() => {
+    const h = hist.current;
+    if (activeTool) {
+      const next = h.future.pop();
+      if (next && h.last) { h.past.push(h.last); restoreSnap(next); return; }
+      if (h.past.length > 0) return; // don't throw away unapplied tool changes
+      cancelTool();
+    }
+    if (session.canRedo) session.redo();
+  }, [activeTool, cancelTool, restoreSnap, session]);
+
   const cropTransform = useCallback(
     async (action: 'rotL' | 'rotR' | 'flipH' | 'flipV') => {
       if (!cropImg || cropBusy) return;
@@ -736,12 +806,12 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     <View style={styles.root}>
       <EditorTopBar
         onClose={onClose}
-        onUndo={session.undo}
-        onRedo={session.redo}
+        onUndo={globalUndo}
+        onRedo={globalRedo}
         onReset={session.reset}
         onExport={() => save(async () => image.uri)}
-        canUndo={session.canUndo && !toolActive}
-        canRedo={session.canRedo && !toolActive}
+        canUndo={toolActive ? toolPast > 0 || session.canUndo : session.canUndo}
+        canRedo={toolActive ? toolFuture > 0 || (toolPast === 0 && session.canRedo) : session.canRedo}
         canReset={session.steps > 0 && !toolActive}
         exporting={exporting}
         locked={toolActive}
@@ -1000,7 +1070,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
                 onChange={(m) => { if (m === 'pen') setBTool('pen'); else { setBTool('region'); setEffect(m); } }}
               />
             </View>
-            <IconButton icon="arrow-undo-outline" label="Undo stroke" onPress={() => setStrokes((s) => s.slice(0, -1))} disabled={strokes.length === 0} />
+            <IconButton icon="arrow-undo-outline" label="Undo" onPress={globalUndo} disabled={toolPast === 0} />
             <IconButton icon="trash-outline" label="Clear strokes" onPress={() => { currentRef.current = null; setCurrent(null); setStrokes([]); }} disabled={strokes.length === 0 && !current} />
           </View>
           {bTool === 'region' ? (
@@ -1089,6 +1159,11 @@ function TransformButton({ icon, label, onPress, disabled }: { icon: keyof typeo
       <Text style={styles.tLabel}>{label}</Text>
     </Pressable>
   );
+}
+
+function sameSnap(a: { [k: string]: unknown }, b: { [k: string]: unknown }): boolean {
+  for (const k of Object.keys(a)) if (a[k] !== b[k]) return false;
+  return true;
 }
 
 function IconButton({ icon, label, onPress, disabled }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; disabled?: boolean }) {

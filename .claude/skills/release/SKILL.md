@@ -52,7 +52,26 @@ a `docs/releases/<version>.md` entry — this is a hard project rule (see
    and re-verify the "no data collected" declarations in the release doc (§7).
    If nothing about data handling changed, say so explicitly in §7.
 
-5. **Report.** Summarize: version bumped, path to the new release doc, any
+5. **Preview build + GitHub release with the APK attached.** Every release
+   gets an installable preview on its GitHub release page:
+   ```bash
+   eas build -p android --profile preview --non-interactive   # APK (eas.json → preview)
+   eas build -p ios --profile preview-simulator --non-interactive  # optional: iOS simulator .app
+   ```
+   When the Android build finishes, download the APK from its `buildUrl`
+   (`eas build:view <id> --json`) as `WhiskerShutter-<version>.apk`, then:
+   ```bash
+   gh release create v<version> WhiskerShutter-<version>.apk \
+     --target <release branch> --title "Whisker Shutter <version>" \
+     --notes-file <notes.md>
+   ```
+   Notes = the release doc's "What's New" + changelog highlights, plus the Expo
+   build page link (for scanning a QR code to install) and a line saying the
+   APK installs directly on Android (allow "install unknown apps"). Publishing a
+   GitHub release is public, so confirm with the user first. Add the release URL
+   to §2 of the release doc.
+
+6. **Report.** Summarize: version bumped, path to the new release doc, any
    `⚠️`/`TODO`/`[…]` placeholders the user still must fill in before submitting
    (bundle ID, contact email, screenshots, copyright), and the build/submit
    commands.
