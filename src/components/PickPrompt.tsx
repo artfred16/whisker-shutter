@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from './Button';
@@ -7,8 +8,8 @@ import { Button } from './Button';
 type Props = {
   title: string;
   subtitle: string;
-  onLibrary: () => void;
-  onCamera: () => void;
+  onLibrary: () => unknown;
+  onCamera: () => unknown;
   /** When provided, shows a close button (e.g. to exit the Studio empty state). */
   onClose?: () => void;
 };
@@ -16,6 +17,25 @@ type Props = {
 /** Full-bleed empty state shown before an image is chosen. */
 export function PickPrompt({ title, subtitle, onLibrary, onCamera, onClose }: Props) {
   const insets = useSafeAreaInsets();
+  // Picking can take several seconds (the picker copies the full-size photo), so show
+  // progress instead of looking stuck. Buttons stay tappable: if Android kills the
+  // picker its promise may never settle, and disabled buttons would trap the user.
+  const [busy, setBusy] = useState(false);
+  const token = useRef(0);
+  const run = useCallback(
+    (pick: () => unknown) => async () => {
+      const mine = ++token.current;
+      setBusy(true);
+      try {
+        await pick();
+      } catch {
+        // A cancelled/overlapping picker is not an error the user needs to see.
+      } finally {
+        if (token.current === mine) setBusy(false);
+      }
+    },
+    [],
+  );
   return (
     <View style={styles.wrap}>
       {onClose && (
@@ -28,19 +48,29 @@ export function PickPrompt({ title, subtitle, onLibrary, onCamera, onClose }: Pr
         </Pressable>
       )}
       <View style={styles.dropZone}>
-        <View style={styles.iconCircle}>
-          <Ionicons name="images-outline" size={34} color={colors.accent} />
-        </View>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.subtitle}>{subtitle}</Text>
+        {busy ? (
+          <>
+            <ActivityIndicator size="large" color={colors.accent} />
+            <Text style={styles.title}>Opening photo…</Text>
+            <Text style={styles.subtitle}>Large photos can take a few seconds.</Text>
+          </>
+        ) : (
+          <>
+            <View style={styles.iconCircle}>
+              <Ionicons name="images-outline" size={34} color={colors.accent} />
+            </View>
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.subtitle}>{subtitle}</Text>
+          </>
+        )}
       </View>
       <View style={styles.actions}>
-        <Button title="Choose photo" icon="image-outline" onPress={onLibrary} fullWidth />
+        <Button title="Choose photo" icon="image-outline" onPress={run(onLibrary)} fullWidth />
         <Button
           title="Take photo"
           icon="camera-outline"
           variant="secondary"
-          onPress={onCamera}
+          onPress={run(onCamera)}
           fullWidth
         />
       </View>

@@ -25,6 +25,40 @@ export function imageHasAlpha(img: SkImage): boolean {
  * channel but has every pixel fully opaque, so `imageHasAlpha` alone would bloat
  * later edits to PNG. This downsamples and scans the alpha bytes to decide.
  */
+/**
+ * Average luminance (0 = black, 1 = white) of the middle of the image, where new text
+ * lands. Used to pick a default text colour that is readable on this photo.
+ */
+export function centerLuminance(img: SkImage): number {
+  try {
+    const S = 16;
+    const surface = Skia.Surface.MakeOffscreen(S, S);
+    if (!surface) return 0;
+    const w = img.width();
+    const h = img.height();
+    surface
+      .getCanvas()
+      .drawImageRectOptions(
+        img,
+        Skia.XYWHRect(w * 0.25, h * 0.35, w * 0.5, h * 0.3),
+        Skia.XYWHRect(0, 0, S, S),
+        FilterMode.Linear,
+        MipmapMode.None,
+        Skia.Paint(),
+      );
+    surface.flush();
+    const snap = surface.makeImageSnapshot();
+    const small = snap.makeNonTextureImage() ?? snap;
+    const px = small.readPixels(0, 0, { width: S, height: S, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul });
+    if (!px || !(px instanceof Uint8Array)) return 0;
+    let sum = 0;
+    for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+    return sum / (px.length / 4) / 255;
+  } catch {
+    return 0;
+  }
+}
+
 export function imageHasTransparency(img: SkImage): boolean {
   try {
     if (!imageHasAlpha(img)) return false; // definitely opaque — fast path

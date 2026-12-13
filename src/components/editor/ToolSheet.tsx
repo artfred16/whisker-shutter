@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../../theme';
 
 type Props = {
@@ -10,78 +12,94 @@ type Props = {
   onCancel: () => void;
   applying?: boolean;
   applyDisabled?: boolean;
+  /** Hide the bottom action row (e.g. while the keyboard is up). */
+  compact?: boolean;
   children: ReactNode;
 };
 
-/** Contextual panel that pops up above the tool bar when a tool is selected. */
-export function ToolSheet({ title, onApply, onCancel, applying, applyDisabled, children }: Props) {
+/**
+ * Contextual panel that replaces the tool bar while a tool is open. Controls sit on top,
+ * Cancel / Apply sit at the bottom under the thumb (like the system photo editors), and
+ * the panel is only as tall as its controls so the photo keeps most of the screen.
+ */
+export function ToolSheet({ title, onApply, onCancel, applying, applyDisabled, compact, children }: Props) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const applyOff = applying || applyDisabled;
   return (
-    <View style={styles.sheet}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={onCancel}
-          disabled={applying}
-          hitSlop={8}
-          style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
-        >
-          <Ionicons name="close" size={22} color={colors.danger} />
-        </Pressable>
-        <Text style={styles.title}>{title}</Text>
-        <Pressable
-          onPress={() => {
-            Haptics.selectionAsync().catch(() => {});
-            onApply();
-          }}
-          disabled={applying || applyDisabled}
-          hitSlop={8}
-          style={({ pressed }) => [
-            styles.headerBtn,
-            pressed && styles.pressed,
-            (applying || applyDisabled) && styles.disabled,
-          ]}
-        >
-          <Ionicons name="checkmark" size={24} color={colors.success} />
-        </Pressable>
-      </View>
-
+    <Animated.View entering={SlideInDown.duration(180)} style={styles.sheet}>
       <ScrollView
-        style={styles.body}
+        style={{ maxHeight: height * 0.34 }}
         contentContainerStyle={styles.bodyContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        bounces={false}
       >
-        {children}
+        <Animated.View entering={FadeIn.duration(150)} style={styles.body}>
+          {children}
+        </Animated.View>
       </ScrollView>
-    </View>
+
+      {!compact && (
+        <View style={[styles.actions, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
+          <Pressable
+            onPress={onCancel}
+            disabled={applying}
+            hitSlop={8}
+            accessibilityLabel={`Cancel ${title}`}
+            style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="close" size={26} color={colors.text} />
+          </Pressable>
+          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              onApply();
+            }}
+            disabled={applyOff}
+            hitSlop={8}
+            accessibilityLabel={`Apply ${title}`}
+            style={({ pressed }) => [
+              styles.actionBtn,
+              styles.applyBtn,
+              pressed && styles.pressed,
+              applyOff && styles.disabled,
+            ]}
+          >
+            <Ionicons name="checkmark" size={26} color="#26150A" />
+          </Pressable>
+        </View>
+      )}
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   sheet: {
     backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    maxHeight: 280,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
   },
-  header: {
+  bodyContent: { paddingTop: spacing.lg, paddingBottom: spacing.sm },
+  body: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  actions: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    paddingTop: spacing.sm,
   },
-  headerBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.sm,
+  actionBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.surfaceAlt,
   },
+  applyBtn: { backgroundColor: colors.primary },
   pressed: { opacity: 0.6 },
-  disabled: { opacity: 0.3 },
-  title: { color: colors.text, fontSize: font.body, fontWeight: '800' },
-  body: { paddingHorizontal: spacing.lg },
-  bodyContent: { paddingVertical: spacing.md, gap: spacing.md },
+  disabled: { opacity: 0.35 },
+  title: { flex: 1, textAlign: 'center', color: colors.text, fontSize: font.body, fontWeight: '700' },
 });

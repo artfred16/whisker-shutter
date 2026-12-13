@@ -63,7 +63,7 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
   const [tool, setTool] = useState<Tool>('region');
   const [effect, setEffect] = useState<BrushEffect>('blur');
   const [strength, setStrength] = useState(55);
-  const [brush, setBrush] = useState(38);
+  const [brush, setBrush] = useState(24);
   const [penColor, setPenColor] = useState(PEN_COLORS[0]);
 
   const [strokes, setStrokes] = useState<Stroke[]>([]);
@@ -280,7 +280,7 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
             max={90}
             format={(v) => `${Math.round(v)}px`}
             onChange={setBrush}
-            resetTo={38}
+            resetTo={24}
           />
         </Panel>
       ) : (

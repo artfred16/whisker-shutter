@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Alert,
   Image as RNImage,
   Platform,
@@ -45,7 +46,7 @@ import type { ScreenProps } from '../navigation/types';
 import { colors, font, radius, spacing } from '../theme';
 import { clamp, fitContain, type Size } from '../utils/geometry';
 import { pickFromCamera, pickFromLibrary } from '../utils/media';
-import { imageHasTransparency, loadSkImage, saveSkImage, type EncodeFormat } from '../utils/skia';
+import { centerLuminance, imageHasTransparency, loadSkImage, saveSkImage, type EncodeFormat } from '../utils/skia';
 import { NEUTRAL, PRESETS, toMatrix, type Adjustments } from '../utils/colorMatrix';
 import {
   buildMaskClip,
@@ -72,6 +73,15 @@ const FORMAT_OPTIONS: SegmentOption<OutFormat>[] = [
   { label: 'JPG', value: 'jpeg' }, { label: 'PNG', value: 'png' },
   { label: 'WEBP', value: 'webp' }, { label: 'BMP', value: 'bmp' },
 ];
+// One row for the three brushes instead of two stacked toggles (saves a row of height).
+type BrushMode = 'blur' | 'pixelate' | 'pen';
+const BRUSH_MODE_OPTIONS: SegmentOption<BrushMode>[] = [
+  { label: 'Blur', value: 'blur' }, { label: 'Pixelate', value: 'pixelate' }, { label: 'Draw', value: 'pen' },
+];
+const ADJ_KEYS: (keyof Adjustments)[] = ['brightness', 'contrast', 'saturation', 'warmth'];
+const ADJ_ICON: Record<keyof Adjustments, keyof typeof Ionicons.glyphMap> = {
+  brightness: 'sunny-outline', contrast: 'contrast-outline', saturation: 'water-outline', warmth: 'thermometer-outline',
+};
 const BRUSH_TOOL_OPTIONS: SegmentOption<'region' | 'pen'>[] = [
   { label: 'Hide area', value: 'region' }, { label: 'Draw', value: 'pen' },
 ];
@@ -250,12 +260,14 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
 
   // Color
   const [adj, setAdj] = useState<Adjustments>(NEUTRAL);
+  const [adjKey, setAdjKey] = useState<keyof Adjustments>('brightness');
   const [presetKey, setPresetKey] = useState('none');
   // Blur / markup
   const [bTool, setBTool] = useState<'region' | 'pen'>('region');
   const [effect, setEffect] = useState<BrushEffect>('blur');
   const [strength, setStrength] = useState(55);
-  const [brush, setBrush] = useState(38);
+  // Small enough to cover one line of text (a card number) on a screenshot.
+  const [brush, setBrush] = useState(24);
   const [penColor, setPenColor] = useState(PEN_COLORS[0]);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [current, setCurrent] = useState<Stroke | null>(null);
@@ -430,15 +442,22 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     return Gesture.Exclusive(pan, tap);
   }, [grabStart, grabMove, grabEnd, tapSelect]);
 
+  // White text vanished on light photos (receipts, documents): default to whichever of
+  // white/black contrasts with the middle of this photo, where new text lands.
+  const readableTextColor = useCallback(
+    () => (baseImg && centerLuminance(baseImg) > 0.6 ? '#111111' : '#FFFFFF'),
+    [baseImg],
+  );
   const addText = useCallback(() => {
     const id = newItemId();
+    const color = readableTextColor();
     setItems((prev) => [
       ...prev,
-      { id, kind: 'text', text: '', font: 'sans', img: null, color: '#FFFFFF', sizePct: 8, opacity: 100, pos: { x: 0.5, y: 0.5 } },
+      { id, kind: 'text', text: '', font: 'sans', img: null, color, sizePct: 8, opacity: 100, pos: { x: 0.5, y: 0.5 } },
     ]);
     setSelectedId(id);
     setEditingId(id); // open the keyboard to type right away
-  }, []);
+  }, [readableTextColor]);
   const addLogo = useCallback(async () => {
     const picked = await pickFromLibrary();
     if (!picked) return;
@@ -468,14 +487,14 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     (id: ToolId) => {
       // Re-tapping the active tool must not wipe in-progress edits.
       if (id === activeTool) return;
-      if (id === 'color') { setAdj(NEUTRAL); setPresetKey('none'); }
+      if (id === 'color') { setAdj(NEUTRAL); setPresetKey('none'); setAdjKey('brightness'); }
       if (id === 'blur') { setStrokes([]); setCurrent(null); currentRef.current = null; setBTool('region'); }
       if (id === 'text') {
         // Start with one empty text box, focused and ready to type — nothing is
         // committed until the user actually types.
         const tid = newItemId();
         setItems([
-          { id: tid, kind: 'text', text: '', font: 'sans', img: null, color: '#FFFFFF', sizePct: 8, opacity: 100, pos: { x: 0.5, y: 0.5 } },
+          { id: tid, kind: 'text', text: '', font: 'sans', img: null, color: readableTextColor(), sizePct: 8, opacity: 100, pos: { x: 0.5, y: 0.5 } },
         ]);
         setSelectedId(tid);
         setEditingId(tid);
@@ -484,7 +503,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
       if (id === 'resize') { setFormat('jpeg'); setQuality(90); setScale(100); }
       setActiveTool(id);
     },
-    [image, activeTool],
+    [image, activeTool, readableTextColor],
   );
   const cancelTool = useCallback(() => {
     setActiveTool(null);
@@ -497,6 +516,16 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     setEditingId(null);
     grabRef.current = null;
   }, []);
+
+  // Android back with a tool open closes the tool (like its ✕) instead of leaving the Studio.
+  useEffect(() => {
+    if (!activeTool) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!applying) cancelTool();
+      return true;
+    });
+    return () => sub.remove();
+  }, [activeTool, applying, cancelTool]);
 
   const cropTransform = useCallback(
     async (action: 'rotL' | 'rotR' | 'flipH' | 'flipV') => {
@@ -807,6 +836,13 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
             <ActivityIndicator color={colors.text} />
           </View>
         )}
+        {activeTool === 'blur' && strokes.length === 0 && !current && (
+          <View style={styles.stageHint} pointerEvents="none">
+            <Text style={styles.stageHintText}>
+              {bTool === 'pen' ? 'Draw on the photo' : 'Paint over what to hide'} · pinch to zoom
+            </Text>
+          </View>
+        )}
         {cropBusy && (
           <View style={styles.loadingOverlay} pointerEvents="none">
             <ActivityIndicator color={colors.text} />
@@ -826,7 +862,8 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         </ToolSheet>
       )}
 
-      <ToolBar active={activeTool} onSelect={openTool} />
+      {/* The tool sheet replaces the bar while a tool is open (its ✕/✓ sit at the bottom). */}
+      {!activeTool && <ToolBar active={activeTool} onSelect={openTool} />}
 
       {saving && (
         <View style={styles.savingOverlay}>
@@ -924,30 +961,52 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
       return (
         <>
           <Segmented options={PRESET_OPTIONS} value={presetKey} onChange={(k) => { const p = PRESETS.find((x) => x.key === k); if (p) { setAdj(p.adj); setPresetKey(k); } }} scroll />
-          {(['brightness', 'contrast', 'saturation', 'warmth'] as (keyof Adjustments)[]).map((f) => (
-            <LabeledSlider
-              key={f}
-              label={f[0].toUpperCase() + f.slice(1)}
-              value={adj[f]}
-              min={-100}
-              max={100}
-              format={signed}
-              onChange={(v) => { setAdj((a) => ({ ...a, [f]: v })); setPresetKey('custom'); }}
-              resetTo={0}
-            />
-          ))}
+          {/* One slider at a time (pick which below) keeps the photo large while adjusting. */}
+          <LabeledSlider
+            key={adjKey}
+            label={adjKey[0].toUpperCase() + adjKey.slice(1)}
+            value={adj[adjKey]}
+            min={-100}
+            max={100}
+            format={signed}
+            onChange={(v) => { setAdj((a) => ({ ...a, [adjKey]: v })); setPresetKey('custom'); }}
+            resetTo={0}
+          />
+          <View style={styles.adjRow}>
+            {ADJ_KEYS.map((k) => {
+              const on = k === adjKey;
+              const changed = Math.round(adj[k]) !== 0;
+              return (
+                <Pressable key={k} onPress={() => setAdjKey(k)} style={[styles.adjBtn, on && styles.adjBtnOn]} accessibilityLabel={k} accessibilityState={{ selected: on }}>
+                  <Ionicons name={ADJ_ICON[k]} size={20} color={on ? '#26150A' : colors.text} />
+                  <Text style={[styles.adjLabel, on && styles.adjLabelOn]} numberOfLines={1} adjustsFontSizeToFit>
+                    {k[0].toUpperCase() + k.slice(1)}{changed ? ` ${signed(adj[k])}` : ''}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </>
       );
     }
     if (activeTool === 'blur') {
       return (
         <>
-          <Segmented options={BRUSH_TOOL_OPTIONS} value={bTool} onChange={setBTool} />
+          <View style={styles.inlineRow}>
+            <View style={styles.grow}>
+              <Segmented
+                options={BRUSH_MODE_OPTIONS}
+                value={bTool === 'pen' ? 'pen' : effect}
+                onChange={(m) => { if (m === 'pen') setBTool('pen'); else { setBTool('region'); setEffect(m); } }}
+              />
+            </View>
+            <IconButton icon="arrow-undo-outline" label="Undo stroke" onPress={() => setStrokes((s) => s.slice(0, -1))} disabled={strokes.length === 0} />
+            <IconButton icon="trash-outline" label="Clear strokes" onPress={() => { currentRef.current = null; setCurrent(null); setStrokes([]); }} disabled={strokes.length === 0 && !current} />
+          </View>
           {bTool === 'region' ? (
             <>
-              <Segmented options={EFFECT_OPTIONS} value={effect} onChange={setEffect} />
               <LabeledSlider label={effect === 'blur' ? 'Blur strength' : 'Pixel size'} value={strength} min={0} max={100} format={(v) => `${Math.round(v)}%`} onChange={setStrength} resetTo={55} />
-              <LabeledSlider label="Brush size" value={brush} min={10} max={90} format={(v) => `${Math.round(v)}px`} onChange={setBrush} resetTo={38} />
+              <LabeledSlider label="Brush size" value={brush} min={10} max={90} format={(v) => `${Math.round(v)}px`} onChange={setBrush} resetTo={24} />
             </>
           ) : (
             <>
@@ -955,10 +1014,6 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
               <LabeledSlider label="Brush size" value={brush} min={4} max={60} format={(v) => `${Math.round(v)}px`} onChange={setBrush} resetTo={20} />
             </>
           )}
-          <View style={styles.rowButtons}>
-            <View style={styles.grow}><Button title="Undo" icon="arrow-undo-outline" variant="secondary" onPress={() => setStrokes((s) => s.slice(0, -1))} disabled={strokes.length === 0} fullWidth /></View>
-            <View style={styles.grow}><Button title="Clear" icon="trash-outline" variant="ghost" onPress={() => { currentRef.current = null; setCurrent(null); setStrokes([]); }} disabled={strokes.length === 0 && !current} fullWidth /></View>
-          </View>
         </>
       );
     }
@@ -1036,7 +1091,24 @@ function TransformButton({ icon, label, onPress, disabled }: { icon: keyof typeo
   );
 }
 
+function IconButton({ icon, label, onPress, disabled }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityLabel={label} hitSlop={4} style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.7 }, disabled && { opacity: 0.4 }]}>
+      <Ionicons name={icon} size={20} color={colors.text} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  inlineRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  iconBtn: { width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  adjRow: { flexDirection: 'row', gap: spacing.sm },
+  adjBtn: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: spacing.sm, paddingHorizontal: 4, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
+  adjBtnOn: { backgroundColor: colors.primary },
+  adjLabel: { color: colors.textDim, fontSize: font.tiny, fontWeight: '700' },
+  adjLabelOn: { color: '#26150A' },
+  stageHint: { position: 'absolute', top: spacing.sm, alignSelf: 'center', backgroundColor: 'rgba(42,38,32,0.8)', borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 6 },
+  stageHintText: { color: '#FCF8EF', fontSize: font.small, fontWeight: '600' },
   root: { flex: 1, backgroundColor: colors.bg },
   infoRow: {
     flexDirection: 'row',

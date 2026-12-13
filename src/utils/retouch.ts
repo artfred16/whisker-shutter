@@ -25,19 +25,20 @@ export type BrushEffect = 'blur' | 'pixelate';
 
 /** Build a Skia stroke path from points, scaling each by (sx, sy). */
 export function buildPath(points: Point[], sx = 1, sy = 1): SkPath {
-  const path = Skia.Path.Make();
-  if (points.length === 0) return path;
+  // PathBuilder replaces the deprecated mutable SkPath.moveTo/lineTo (Skia 2.6+).
+  const b = Skia.PathBuilder.Make();
+  if (points.length === 0) return b.build();
   const p0 = points[0];
-  path.moveTo(p0.x * sx, p0.y * sy);
+  b.moveTo(p0.x * sx, p0.y * sy);
   if (points.length === 1) {
     // A tap: draw a hairline so the round cap renders a dot.
-    path.lineTo(p0.x * sx + 0.1, p0.y * sy + 0.1);
-    return path;
+    b.lineTo(p0.x * sx + 0.1, p0.y * sy + 0.1);
+    return b.build();
   }
   for (let i = 1; i < points.length; i += 1) {
-    path.lineTo(points[i].x * sx, points[i].y * sy);
+    b.lineTo(points[i].x * sx, points[i].y * sy);
   }
-  return path;
+  return b.build();
 }
 
 /**
@@ -46,17 +47,16 @@ export function buildPath(points: Point[], sx = 1, sy = 1): SkPath {
  * ONLY inside the brushed region — reliable, unlike declarative Mask/DstIn.
  */
 export function buildMaskClip(strokes: Stroke[], sx = 1, sy = 1): SkPath {
-  const path = Skia.Path.Make();
+  const b = Skia.PathBuilder.Make();
   for (const st of strokes) {
-    const line = buildPath(st.points, sx, sy);
-    const outline = line.stroke({
+    const outline = Skia.Path.Stroke(buildPath(st.points, sx, sy), {
       width: st.width * sx,
       cap: StrokeCap.Round,
       join: StrokeJoin.Round,
     });
-    if (outline) path.addPath(outline);
+    if (outline) b.addPath(outline);
   }
-  return path;
+  return b.build();
 }
 
 /**

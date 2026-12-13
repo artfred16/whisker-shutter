@@ -13,6 +13,10 @@ import type { RootStackParamList } from './src/navigation/types';
 import { EditorSessionProvider } from './src/editor/EditorSession';
 import HomeScreen from './src/screens/HomeScreen';
 import AboutScreen from './src/screens/AboutScreen';
+import { hasSeenWelcome } from './src/brand';
+
+// Read once at startup: the first launch opens the welcome (About in welcome mode).
+const firstLaunch = !hasSeenWelcome();
 import ProjectsScreen from './src/screens/ProjectsScreen';
 import StudioScreen from './src/screens/StudioScreen';
 import ConvertScreen from './src/screens/ConvertScreen';
@@ -43,6 +47,7 @@ export default function App() {
         <EditorSessionProvider>
           <NavigationContainer theme={navTheme}>
             <Stack.Navigator
+              initialRouteName={firstLaunch ? 'About' : 'Home'}
               screenOptions={{
                 headerStyle: { backgroundColor: colors.surface },
                 headerTintColor: colors.text,
@@ -59,7 +64,8 @@ export default function App() {
               <Stack.Screen
                 name="About"
                 component={AboutScreen}
-                options={{ title: 'About' }}
+                initialParams={firstLaunch ? { welcome: true } : undefined}
+                options={({ route }) => ({ title: 'About', headerShown: !route.params?.welcome })}
               />
               <Stack.Screen
                 name="Projects"

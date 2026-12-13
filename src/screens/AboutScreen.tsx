@@ -1,37 +1,52 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useEffect } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, ZoomIn, useReducedMotion } from 'react-native-reanimated';
+import { APP_NAME, APP_VERSION, NAME_STORY, SLOGAN, markWelcomeSeen } from '../brand';
+import { Button } from '../components/Button';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
 import type { ScreenProps } from '../navigation/types';
 
-const APP_VERSION = '1.0.0';
-
 const CAPABILITIES: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
   { icon: 'sparkles', text: 'Studio — one photo, every tool, edits that stack up' },
   { icon: 'swap-horizontal', text: 'Convert HEIC/JPG/PNG to JPG, PNG, WEBP or BMP' },
-  { icon: 'crop', text: 'Crop, straighten, rotate and flip' },
+  { icon: 'crop', text: 'Crop with aspect ratios, rotate and flip' },
   { icon: 'color-filter', text: 'Brightness, contrast, saturation, warmth & filters' },
   { icon: 'brush', text: 'Blur or pixelate to hide details, and freehand markup' },
   { icon: 'water', text: 'Text and logo watermarks' },
 ];
 
-export default function AboutScreen(_props: ScreenProps<'About'>) {
+/** The About page (ⓘ on Home), which doubles as the one-time welcome on first launch. */
+export default function AboutScreen({ navigation, route }: ScreenProps<'About'>) {
+  const welcome = route.params?.welcome ?? false;
   const insets = useSafeAreaInsets();
+  const still = useReducedMotion();
+  useEffect(() => {
+    if (welcome) markWelcomeSeen();
+  }, [welcome]);
+  const enter = (i: number) => (still ? undefined : FadeInDown.delay(150 + i * 80).duration(320));
+
   return (
+    <View style={styles.root}>
     <ScrollView
       style={styles.root}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: welcome ? insets.top + spacing.xl : spacing.lg, paddingBottom: welcome ? spacing.lg : insets.bottom + spacing.xl },
+      ]}
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
-        <View style={styles.logo}>
-          <Image source={require('../../assets/logo.png')} style={styles.logoImg} resizeMode="contain" />
-        </View>
-        <Text style={styles.name}>Whisker Shutter</Text>
-        <Text style={styles.version}>Version {APP_VERSION}</Text>
-        <Text style={styles.blurb}>
-          A fast, private photo editor — convert, crop, retouch, mark up and watermark, all on your device.
-        </Text>
+        <Animated.View entering={still ? undefined : ZoomIn.springify().damping(14)} style={styles.logo}>
+          <Image source={require('../../assets/logo.png')} style={styles.logoImg} resizeMode="contain" accessibilityIgnoresInvertColors />
+        </Animated.View>
+        <Animated.Text entering={enter(0)} style={styles.name} accessibilityRole="header">{APP_NAME}</Animated.Text>
+        <Animated.Text entering={enter(1)} style={styles.slogan}>{SLOGAN}</Animated.Text>
+        <Animated.Text entering={enter(2)} style={styles.blurb}>
+          <Text style={styles.blurbName}>{APP_NAME}</Text> = {NAME_STORY}
+        </Animated.Text>
+        {!welcome && <Text style={styles.version}>Version {APP_VERSION}</Text>}
       </View>
 
       <View style={styles.card}>
@@ -39,7 +54,7 @@ export default function AboutScreen(_props: ScreenProps<'About'>) {
         {CAPABILITIES.map((c) => (
           <View key={c.text} style={styles.row}>
             <View style={styles.rowIcon}>
-              <Ionicons name={c.icon} size={18} color={colors.primary} />
+              <Ionicons name={c.icon} size={18} color={colors.accent} />
             </View>
             <Text style={styles.rowText}>{c.text}</Text>
           </View>
@@ -74,6 +89,13 @@ export default function AboutScreen(_props: ScreenProps<'About'>) {
 
       <Text style={styles.footer}>© {new Date().getFullYear()} artfred16</Text>
     </ScrollView>
+    {welcome && (
+      <View style={[styles.welcomeBar, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+        <Button title="Start editing" icon="sparkles" onPress={() => navigation.replace('Home')} fullWidth />
+        <Text style={styles.version}>Version {APP_VERSION}</Text>
+      </View>
+    )}
+    </View>
   );
 }
 
@@ -82,8 +104,8 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.lg },
   header: { alignItems: 'center', gap: spacing.xs, paddingTop: spacing.md },
   logo: {
-    width: 88,
-    height: 88,
+    width: 128,
+    height: 128,
     borderRadius: radius.xl,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -92,9 +114,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: spacing.sm,
   },
-  logoImg: { width: 72, height: 72 },
+  logoImg: { width: 112, height: 112 },
   name: { color: colors.text, fontSize: font.h1, fontWeight: '800' },
-  version: { color: colors.textDim, fontSize: font.small },
+  version: { color: colors.textFaint, fontSize: font.small, marginTop: spacing.xs },
+  slogan: { color: colors.accent, fontSize: font.h3, fontWeight: '800', textAlign: 'center' },
+  blurbName: { color: colors.text, fontWeight: '700' },
+  welcomeBar: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    gap: spacing.sm,
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.bg,
+  },
   blurb: {
     color: colors.textDim,
     fontSize: font.body,
@@ -122,7 +155,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: radius.sm,
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.primaryDim,
     alignItems: 'center',
     justifyContent: 'center',
   },

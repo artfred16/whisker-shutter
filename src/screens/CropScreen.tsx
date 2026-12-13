@@ -139,7 +139,7 @@ export default function CropScreen({ navigation, route }: ScreenProps<'Crop'>) {
   if (!work) {
     return studio ? null : (
       <PickPrompt
-        title="Crop & straighten"
+        title="Crop & rotate"
         subtitle="Drag the handles to crop, lock an aspect ratio, rotate or flip."
         onLibrary={fromLibrary}
         onCamera={fromCamera}

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../../theme';
 
@@ -29,11 +29,7 @@ export function ToolBar({ active, onSelect }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
+      <View style={styles.content}>
         {TOOLS.map((tool) => {
           const isActive = tool.id === active;
           return (
@@ -56,7 +52,7 @@ export function ToolBar({ active, onSelect }: Props) {
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -68,10 +64,10 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     paddingTop: spacing.sm,
   },
-  // NB: `gap` is unreliable in a horizontal ScrollView's contentContainerStyle,
-  // so space the items with an explicit marginRight instead.
-  content: { paddingHorizontal: spacing.lg },
-  item: { alignItems: 'center', gap: 4, width: 56, marginRight: spacing.xl },
+  // Five tools fit any phone width: spread them evenly instead of a scroller that
+  // clipped the last one off the edge.
+  content: { flexDirection: 'row', paddingHorizontal: spacing.sm },
+  item: { flex: 1, alignItems: 'center', gap: 4 },
   iconWrap: {
     width: 48,
     height: 48,

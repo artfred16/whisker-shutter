@@ -1,3 +1,4 @@
+import { APP_NAME, SLOGAN } from '../brand';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useState } from 'react';
@@ -35,7 +36,7 @@ const FEATURES: Feature[] = [
   {
     route: 'Crop',
     title: 'Crop & Rotate',
-    subtitle: 'Aspect ratios, straighten, flip',
+    subtitle: 'Aspect ratios, rotate, flip',
     icon: 'crop',
     tint: '#2E9E6B',
   },
@@ -104,7 +105,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
     >
       <View style={styles.brandRow}>
         <Pressable
-          onPress={() => navigation.navigate('About')}
+          onPress={() => navigation.navigate('About', { welcome: false })}
           style={({ pressed }) => [styles.logo, pressed && styles.cardPressed]}
         >
           <Image
@@ -114,10 +115,10 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
           />
         </Pressable>
         <View style={styles.brandText}>
-          <Text style={styles.brand}>Whisker Shutter</Text>
-          <Text style={styles.tagline}>Convert, crop, retouch & mark up</Text>
+          <Text style={styles.brand} numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">{APP_NAME}</Text>
+          <Text style={styles.tagline}>{SLOGAN}</Text>
         </View>
-        <Pressable onPress={() => navigation.navigate('About')} hitSlop={10}>
+        <Pressable onPress={() => navigation.navigate('About', { welcome: false })} hitSlop={10} accessibilityLabel={`About ${APP_NAME}`}>
           <Ionicons name="information-circle-outline" size={24} color={colors.textDim} />
         </Pressable>
       </View>
@@ -270,14 +271,14 @@ const styles = StyleSheet.create({
   logoImg: { width: 52, height: 52 },
   brandText: { flex: 1 },
   brand: { color: colors.text, fontSize: font.h1, fontWeight: '800' },
-  tagline: { color: colors.textDim, fontSize: font.small },
+  tagline: { color: colors.accent, fontSize: font.small, fontWeight: '700' },
   recentHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: spacing.sm,
   },
-  seeAll: { color: colors.primary, fontSize: font.small, fontWeight: '700' },
+  seeAll: { color: colors.accent, fontSize: font.small, fontWeight: '700' },
   recentRow: { gap: spacing.md, paddingRight: spacing.lg, paddingVertical: 2 },
   project: {
     width: 150,

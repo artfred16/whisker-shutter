@@ -25,7 +25,8 @@ export function Segmented<T extends string>({
       <Pressable
         key={opt.value}
         onPress={() => onChange(opt.value)}
-        style={[styles.item, active && styles.itemActive, scroll && styles.itemScroll]}
+        // Active last: the scroll chip background used to override it, hiding the selection.
+        style={[styles.item, scroll && styles.itemScroll, active && styles.itemActive]}
       >
         <Text style={[styles.label, active && styles.labelActive]}>{opt.label}</Text>
       </Pressable>

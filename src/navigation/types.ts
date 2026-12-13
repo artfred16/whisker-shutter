@@ -5,7 +5,8 @@ export type ToolParams = { studio?: boolean } | undefined;
 
 export type RootStackParamList = {
   Home: undefined;
-  About: undefined;
+  /** `welcome`: first-launch mode (no header, Start button). */
+  About: { welcome?: boolean } | undefined;
   Projects: undefined;
   /** Open a saved project by id, or start fresh when omitted. */
   Studio: { projectId?: string } | undefined;

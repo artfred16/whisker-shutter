@@ -1,3 +1,4 @@
+import { File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
@@ -74,6 +75,25 @@ function extOf(uri: string): string {
   return uri.split('?')[0].split('.').pop()?.toLowerCase() ?? '';
 }
 
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Copy to a readable name (WhiskerShutter_20261213_073812.jpg) so the gallery doesn't
+ * show random cache names like 9f3c1e2a-....jpg. Falls back to the original uri.
+ */
+async function withFriendlyName(uri: string, ext: string): Promise<string> {
+  try {
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+    const target = new File(Paths.cache, `WhiskerShutter_${stamp}.${ext === 'jpeg' ? 'jpg' : ext || 'jpg'}`);
+    if (target.exists) target.delete();
+    await new File(uri).copy(target);
+    return target.uri;
+  } catch {
+    return uri;
+  }
+}
+
 /** Save a file:// image to the device photo library. Throws on denial/failure. */
 export async function saveToLibrary(uri: string): Promise<void> {
   // Requesting write-only is the correct (and more grantable) scope for saving.
@@ -86,7 +106,7 @@ export async function saveToLibrary(uri: string): Promise<void> {
   try {
     // `saveToLibraryAsync` is deprecated in SDK 57 (throws at runtime); the
     // current API creates the asset directly.
-    await MediaLibrary.Asset.create(uri);
+    await MediaLibrary.Asset.create(await withFriendlyName(uri, ext));
   } catch (e) {
     // The photo library can't ingest some formats (notably WEBP/BMP on iOS).
     // Give an actionable message instead of the raw native error.
