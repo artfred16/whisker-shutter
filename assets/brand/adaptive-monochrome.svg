@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><mask id="m"><rect width="1024" height="1024" fill="#fff"/><circle cx="512" cy="596" r="124" fill="#000"/><circle cx="512" cy="596" r="178" fill="none" stroke="#000" stroke-width="0"/></mask><mask id="eye"><rect width="1024" height="1024" fill="#000"/><circle cx="512" cy="596" r="124" fill="#fff"/><ellipse cx="512" cy="596" rx="30" ry="98" fill="#000"/></mask></defs>
+<g transform="translate(512 512) scale(0.64) translate(-512 -524)">
+<g mask="url(#m)"><path d="M262 420 L312 236 L452 392 Z M762 420 L712 236 L572 392 Z" fill="#000" stroke="#000" stroke-width="48" stroke-linejoin="round"/><rect x="196" y="372" width="632" height="440" rx="104" fill="#000"/></g>
+<circle cx="512" cy="596" r="96" fill="#000" mask="url(#eye)"/>
+</g></svg>

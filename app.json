@@ -2,7 +2,7 @@
   "expo": {
     "name": "Whisker Shutter",
     "slug": "whisker-shutter",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "whiskershutter",
@@ -21,7 +21,7 @@
     "android": {
       "package": "com.whiskershutter.app",
       "adaptiveIcon": {
-        "backgroundColor": "#FAF3E4",
+        "backgroundColor": "#F2A23E",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
