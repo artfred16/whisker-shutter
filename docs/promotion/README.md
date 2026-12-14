@@ -84,3 +84,17 @@ the `.gitkeep` placeholder in a folder once you add real images.
 ```bash
 sips -g pixelWidth -g pixelHeight -g hasAlpha <file>.png
 ```
+
+## Regenerating the images (1.0.2+)
+
+All images here are rendered from real captures of the app:
+
+1. Install the build on the Android emulator, open the sample photo
+   (`scripts/screenshots/sample/tabby.jpg`, CC0 — "Tabby cat with blue eyes" on
+   Wikimedia Commons, no attribution needed) and capture each screen with
+   `adb exec-out screencap -p` into `scripts/screenshots/raw/` (phone, 1080×2220)
+   and `raw/tablet/` (`adb shell wm size 1536x2048 && adb shell wm density 320`).
+2. Run `scripts/screenshots/render.sh`. It crops the Android system bars, frames
+   each shot with its caption at every store size, renders the feature graphic,
+   and refreshes the release site and portfolio images when those repos sit next
+   to this one.

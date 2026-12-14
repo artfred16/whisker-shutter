@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- Store screenshot frame. Query: ?shot=raw/01-home.png&title=...&w=1080&h=2400&device=phone|tablet -->
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;overflow:hidden}
+  body{font-family:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif;color:#2A2620;
+    background:radial-gradient(circle at 92% 8%,#f8e3bf 0 30%,transparent 30.2%),
+               radial-gradient(circle at 4% 96%,#e5dccb 0 26%,transparent 26.2%),
+               linear-gradient(160deg,#fbf5e9,#f2e8d5);position:relative}
+  h1{position:absolute;left:6%;right:6%;margin:0;text-align:center;font-weight:800;letter-spacing:-.02em;line-height:1.08}
+  .dev{position:absolute;left:50%;transform:translateX(-50%);background:#14110e;box-shadow:0 40px 90px rgba(80,50,10,.28)}
+  .dev img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+</style></head><body>
+<h1 id="t"></h1><div class="dev" id="d"><img id="i"></div>
+<script>
+  const q=new URLSearchParams(location.search), W=+q.get('w'), H=+q.get('h'), tablet=q.get('device')==='tablet';
+  document.body.style.width=W+'px'; document.body.style.height=H+'px';
+  const t=document.getElementById('t'); t.innerHTML=q.get('title').replace(/\n/g,'<br>');
+  const fs=W*(tablet?0.052:0.078); t.style.fontSize=fs+'px'; t.style.top=H*0.05+'px';
+  const img=document.getElementById('i'), d=document.getElementById('d');
+  img.onload=()=>{
+    const ar=img.naturalWidth/img.naturalHeight, top=H*0.05+fs*2.55, bz=W*(tablet?0.016:0.022);
+    let sw=W*(tablet?0.80:0.76), sh=sw/ar; const maxH=H-top-H*0.03;
+    if(sh+2*bz>maxH){sh=maxH-2*bz; sw=sh*ar}
+    Object.assign(d.style,{top:top+'px',width:sw+'px',height:sh+'px',padding:bz+'px',borderRadius:(bz*(tablet?2.6:3.4))+'px'});
+    img.style.borderRadius=(bz*(tablet?1.7:2.4))+'px';
+    document.title='ready';
+  };
+  img.src=q.get('shot');
+</script></body></html>

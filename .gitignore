@@ -44,3 +44,4 @@ yarn-error.*
 
 # local asset backups / scratch
 assets/_backup_original/
+scripts/screenshots/cropped/
