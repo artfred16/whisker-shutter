@@ -8,6 +8,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
 import type { ScreenProps } from '../navigation/types';
 
+const DOWNLOAD_URL = 'https://artfred16.github.io/releases/whisker/';
+const COFFEE_URL = 'https://buymeacoffee.com/artfred16';
+
 const CAPABILITIES: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
   { icon: 'sparkles', text: 'Studio — one photo, every tool, edits that stack up' },
   { icon: 'swap-horizontal', text: 'Convert HEIC/JPG/PNG to JPG, PNG, WEBP or BMP' },
@@ -75,13 +78,33 @@ export default function AboutScreen({ navigation, route }: ScreenProps<'About'>)
 
       <View style={styles.card}>
         <Text style={styles.cardLabel}>MADE BY</Text>
-        <Pressable style={styles.row} onPress={() => Linking.openURL('https://artfred16.github.io/')}>
+        <Pressable
+          style={styles.row}
+          onPress={() => Linking.openURL(DOWNLOAD_URL)}
+          accessibilityRole="link"
+          accessibilityLabel="artfred16, open the Whisker Shutter download page"
+        >
           <View style={styles.rowIcon}>
             <Ionicons name="person" size={18} color={colors.accent} />
           </View>
           <View style={styles.creditText}>
             <Text style={styles.rowText}>artfred16</Text>
-            <Text style={styles.link}>artfred16.github.io</Text>
+            <Text style={styles.link}>Download page and updates</Text>
+          </View>
+          <Ionicons name="open-outline" size={18} color={colors.textDim} />
+        </Pressable>
+        <Pressable
+          style={styles.row}
+          onPress={() => Linking.openURL(COFFEE_URL)}
+          accessibilityRole="link"
+          accessibilityLabel="Buy me a coffee"
+        >
+          <View style={[styles.rowIcon, styles.coffeeIcon]}>
+            <Ionicons name="cafe" size={18} color="#1b1b1f" />
+          </View>
+          <View style={styles.creditText}>
+            <Text style={styles.rowText}>Buy me a coffee</Text>
+            <Text style={styles.link}>Free, no ads. A coffee keeps it going.</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={colors.textDim} />
         </Pressable>
@@ -161,6 +184,7 @@ const styles = StyleSheet.create({
   },
   rowText: { flex: 1, color: colors.text, fontSize: font.small, lineHeight: 19 },
   creditText: { flex: 1 },
+  coffeeIcon: { backgroundColor: '#ffdd00' },
   link: { color: colors.accent, fontSize: font.small, fontWeight: '600' },
   footer: { color: colors.textFaint, fontSize: font.small, textAlign: 'center', marginTop: spacing.sm },
 });

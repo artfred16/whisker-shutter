@@ -18,6 +18,14 @@ From the home menu:
 
 Every editor can **Save** to the photo library and **Share** via the OS share sheet.
 
+## Download and support
+
+Get the latest Android build from the download page:
+[artfred16.github.io/releases/whisker](https://artfred16.github.io/releases/whisker/).
+
+Whisker Shutter is free, with no ads and no tracking. If it saves you time, you can
+[☕ buy me a coffee](https://buymeacoffee.com/artfred16). Thank you!
+
 ## Tech
 
 - `expo-router`-free React Navigation native stack
