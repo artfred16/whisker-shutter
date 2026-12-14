@@ -41,7 +41,7 @@ fi
 PF=$ROOT/../artfred-portfolio/public/images
 if [ -d "$PF" ]; then
   shot feature.html 1024,500 "$PF/ws-cover.png" 2
-  shot "gallery.html?a=cropped/phone/01-home.png&b=cropped/phone/02-crop.png&c=cropped/phone/03-color.png" 1600,800 "$PF/ws-1.png"
-  shot "gallery.html?a=cropped/phone/04-blur.png&b=cropped/phone/05-text.png&c=cropped/phone/06-resize.png" 1600,800 "$PF/ws-2.png"
+  shot "gallery.html?a=cropped/phone/01-home.png&b=cropped/phone/02-crop.png&c=cropped/phone/03-color.png" 1600,800 "$PF/ws-shots-1.png"
+  shot "gallery.html?a=cropped/phone/04-blur.png&b=cropped/phone/05-text.png&c=cropped/phone/06-resize.png" 1600,800 "$PF/ws-shots-2.png"
   echo "portfolio images updated"
 fi
