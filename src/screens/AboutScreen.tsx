@@ -10,6 +10,7 @@ import type { ScreenProps } from '../navigation/types';
 
 const DOWNLOAD_URL = 'https://artfred16.github.io/releases/whisker/';
 const COFFEE_URL = 'https://buymeacoffee.com/artfred16';
+const PORTFOLIO_URL = 'https://artfred16.github.io/';
 
 const CAPABILITIES: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
   { icon: 'sparkles', text: 'Studio — one photo, every tool, edits that stack up' },
@@ -105,6 +106,21 @@ export default function AboutScreen({ navigation, route }: ScreenProps<'About'>)
           <View style={styles.creditText}>
             <Text style={styles.rowText}>Buy me a coffee</Text>
             <Text style={styles.link}>Free, no ads. A coffee keeps it going.</Text>
+          </View>
+          <Ionicons name="open-outline" size={18} color={colors.textDim} />
+        </Pressable>
+        <Pressable
+          style={styles.row}
+          onPress={() => Linking.openURL(PORTFOLIO_URL)}
+          accessibilityRole="link"
+          accessibilityLabel="More from Artfred, open my portfolio"
+        >
+          <View style={styles.rowIcon}>
+            <Ionicons name="apps" size={18} color={colors.accent} />
+          </View>
+          <View style={styles.creditText}>
+            <Text style={styles.rowText}>More from Artfred</Text>
+            <Text style={styles.link}>My portfolio and other apps</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={colors.textDim} />
         </Pressable>
