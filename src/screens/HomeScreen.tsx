@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import InstallCard from '../components/InstallCard';
 import { Alert } from '../utils/alert';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -144,6 +145,8 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
         </View>
         <Ionicons name="arrow-forward" size={22} color="#26150A" />
       </Pressable>
+
+      <InstallCard />
 
       {projects.length > 0 && (
         <>
