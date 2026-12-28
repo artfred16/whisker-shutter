@@ -2,12 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Alert } from '../utils/alert';
 import {
-  Canvas,
   ColorMatrix,
   Image as SkiaImage,
   Skia,
   type SkImage,
 } from '@shopify/react-native-skia';
+import { Canvas } from '../components/PhotoCanvas';
 
 import { ActionBar } from '../components/ActionBar';
 import { ApplyBar } from '../components/ApplyBar';

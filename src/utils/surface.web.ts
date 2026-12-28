@@ -15,6 +15,12 @@ export function makeOffscreen(width: number, height: number): SkSurface | null {
   return surface;
 }
 
+/**
+ * The longest side of the blur shown while painting. At full size the page froze for a second or
+ * more, and the browser kept only the end of a stroke painted meanwhile. Saving uses full size.
+ */
+export const EFFECT_PREVIEW_SIDE = 1000;
+
 /** Snapshots of a CPU surface already work in any canvas; another copy only costs memory. */
 export function portable(img: SkImage): SkImage {
   return img;

@@ -5,6 +5,9 @@ export function makeOffscreen(width: number, height: number): SkSurface | null {
   return Skia.Surface.MakeOffscreen(width, height);
 }
 
+/** The longest side of the blur shown while painting. Phones make it quickly at full size. */
+export const EFFECT_PREVIEW_SIDE = Infinity;
+
 /**
  * A snapshot from an offscreen surface is texture-backed and bound to that
  * surface's GPU context; drawing it in the on-screen <Canvas> (a different

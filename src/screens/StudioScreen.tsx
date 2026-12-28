@@ -11,10 +11,9 @@ import {
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { runOnJS } from 'react-native-reanimated';
+import { runOnJS, useSharedValue } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  Canvas,
   ColorMatrix,
   Group,
   Image as SkiaImage,
@@ -25,6 +24,7 @@ import {
   type SkFont,
   type SkImage,
 } from '@shopify/react-native-skia';
+import { Canvas } from '../components/PhotoCanvas';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { Button } from '../components/Button';
@@ -44,18 +44,21 @@ import { useWideLayout } from '../hooks/useWideLayout';
 import { useBackHandler } from '../utils/back';
 import { HAS_MOUSE } from '../utils/pointer';
 import { useReleaseImage } from '../hooks/useReleaseImage';
+import { useKeyboardLift } from '../hooks/useKeyboardLift';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, radius, spacing } from '../theme';
 import { clamp, fitContain, type Size } from '../utils/geometry';
 import { pickFromCamera, pickFromLibrary } from '../utils/media';
 import { centerLuminance, imageHasTransparency, loadSkImage, saveSkImage, saveSurface, type EncodeFormat } from '../utils/skia';
 import { boldFont, FONT_FAMILY, type FontKey, textWidth } from '../utils/fonts';
+import { closeOnEnter } from '../utils/closeOnEnter';
 import { makeOffscreen, releaseImage } from '../utils/surface';
 import { NEUTRAL, PRESETS, toMatrix, type Adjustments } from '../utils/colorMatrix';
 import {
   buildMaskClip,
   buildPath,
   makeEffectImage,
+  makeEffectPreview,
   scaleStrokes,
   renderRetouch,
   type BrushEffect,
@@ -307,6 +310,8 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
   // size so the canvas doesn't scale down ("zoom out") when the keyboard opens.
   const editingRef = useRef(false);
   editingRef.current = editingId !== null;
+  const inputRef = useRef<TextInput>(null);
+  const lift = useKeyboardLift(inputRef, editingId);
   // Crop
   const [ratioKey, setRatioKey] = useState<RatioKey>('free');
   const [cropImg, setCropImg] = useState<EditableImage | null>(null);
@@ -339,7 +344,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     (s: number) => (effect === 'blur' ? 4 + (s / 100) * 40 : 6 + (s / 100) * 54),
     [effect],
   );
-  // Debounce the (expensive, full-resolution) effect image so dragging the
+  // Debounce the (expensive) effect image so dragging the
   // strength slider doesn't recompute a whole-image blur/pixelate every frame.
   const [debouncedStrength, setDebouncedStrength] = useState(55);
   useEffect(() => {
@@ -349,7 +354,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
   const effImg = useMemo(
     () =>
       activeTool === 'blur' && baseImg
-        ? makeEffectImage(baseImg, effect, strengthToAmount(debouncedStrength))
+        ? makeEffectPreview(baseImg, effect, strengthToAmount(debouncedStrength))
         : null,
     [activeTool, baseImg, effect, debouncedStrength, strengthToAmount],
   );
@@ -382,6 +387,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     currentRef.current = null;
     setCurrent(null);
   }, []);
+  const touchDown = useSharedValue({ x: 0, y: 0 });
   const drawGesture = useMemo(
     () =>
       Gesture.Pan()
@@ -391,13 +397,21 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         // *successful* end — an active drag cancelled by a 2nd finger (to pinch)
         // fires onEnd with success=false and must be discarded, not committed.
         .minDistance(6)
-        .onStart((e) => runOnJS(startStroke)(e.x, e.y))
+        // Start where the finger touched down. By the time the drag is recognised it can be
+        // far away, and the part in between would stay readable.
+        .onBegin((e) => {
+          touchDown.value = { x: e.x, y: e.y };
+        })
+        .onStart((e) => {
+          runOnJS(startStroke)(touchDown.value.x, touchDown.value.y);
+          runOnJS(appendStroke)(e.x, e.y);
+        })
         .onUpdate((e) => runOnJS(appendStroke)(e.x, e.y))
         .onEnd((_e, success) => {
           if (success) runOnJS(commitStroke)();
         })
         .onFinalize(() => runOnJS(clearCurrent)()),
-    [startStroke, appendStroke, commitStroke, clearCurrent],
+    [touchDown, startStroke, appendStroke, commitStroke, clearCurrent],
   );
 
   // ---- text/logo: select + drag + inline-edit items on the canvas ----
@@ -879,6 +893,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         }}
       >
         {dw > 1 && dh > 1 && (
+          <View style={{ transform: [{ translateY: -lift }] }}>
           <ZoomPan width={dw} height={dh} resetKey={previewImage.uri} dragPans={!activeTool}>
             {activeTool === 'crop' && cropImg ? (
               <View style={{ width: dw, height: dh }}>
@@ -910,6 +925,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
                 </GestureDetector>
                 {editingItem && (
                   <TextInput
+                    ref={inputRef}
                     value={editingItem.text}
                     onChangeText={(t) => updateItem(editingItem.id, { text: t })}
                     autoFocus
@@ -918,6 +934,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
                     blurOnSubmit
                     onSubmitEditing={() => setEditingId(null)}
                     onBlur={() => setEditingId(null)}
+                    onKeyPress={closeOnEnter}
                     placeholder="Type…"
                     placeholderTextColor="rgba(180,180,180,0.7)"
                     style={[
@@ -940,6 +957,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
               </View>
             )}
           </ZoomPan>
+          </View>
         )}
         {loading && (
           <View style={styles.loadingOverlay} pointerEvents="none">

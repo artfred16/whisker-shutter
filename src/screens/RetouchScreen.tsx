@@ -4,12 +4,12 @@ import { Alert } from '../utils/alert';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import {
-  Canvas,
   Image as SkiaImage,
   Group,
   Path as SkiaPath,
   type SkImage,
 } from '@shopify/react-native-skia';
+import { Canvas } from '../components/PhotoCanvas';
 
 import { ActionBar } from '../components/ActionBar';
 import { ApplyBar } from '../components/ApplyBar';
@@ -34,6 +34,7 @@ import {
   buildMaskClip,
   buildPath,
   makeEffectImage,
+  makeEffectPreview,
   scaleStrokes,
   renderRetouch,
   type BrushEffect,
@@ -122,7 +123,7 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
     [effect, strength],
   );
   const effImg = useMemo(
-    () => (baseImg ? makeEffectImage(baseImg, effect, amount) : null),
+    () => (baseImg ? makeEffectPreview(baseImg, effect, amount) : null),
     [baseImg, effect, amount],
   );
   useReleaseImage(effImg);
@@ -165,14 +166,16 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
   );
 
   const produceResult = useCallback(async (): Promise<EditableImage> => {
-    if (!baseImg || !effImg) throw new Error('Image is not ready yet.');
+    if (!baseImg) throw new Error('Image is not ready yet.');
     const frame = frameRef.current;
     if (frame.width < 1) throw new Error('Image is not ready yet.');
     const all = current ? [...strokes, current] : strokes;
     if (all.length === 0) throw new Error('Draw on the image first.');
-    const uri = renderRetouch(baseImg, effImg, frame, all);
+    const finalEff = makeEffectImage(baseImg, effect, amount);
+    const uri = renderRetouch(baseImg, finalEff, frame, all);
+    releaseImage(finalEff);
     return { uri, width: baseImg.width(), height: baseImg.height() };
-  }, [baseImg, effImg, strokes, current]);
+  }, [baseImg, effect, amount, strokes, current]);
 
   const produceUri = useCallback(async () => (await produceResult()).uri, [produceResult]);
 
