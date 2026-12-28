@@ -16,7 +16,8 @@ npx expo run:ios          # build + run a dev build on iOS (first run generates 
 npx expo run:android      # same for Android (JDK 17 required — see the memory note)
 npx expo start            # start Metro to attach an already-built dev build
 npm run web               # web version in the browser
-npm run web:export -- /releases/whisker/app   # web version in dist/, for that folder of the releases site
+npm run web:export        # web version in dist/, for https://whisker-shutter.pages.dev
+npx wrangler pages deploy dist --project-name whisker-shutter --branch main   # publish it (personal Cloudflare account)
 scripts/ipa.sh            # unsigned .ipa for Sideloadly, in release/<version>/ (--simulator to try it first)
 npx tsc --noEmit          # typecheck — the only automated check in this repo
 ```
