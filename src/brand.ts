@@ -9,6 +9,6 @@ export const DEVICE = Platform.OS === 'web' ? 'device' : 'phone';
 /** Shown as "Whisker Shutter = …" under the slogan. */
 export const NAME_STORY =
   `quick as a whisker twitch, sharp as a shutter click. And like any good cat, it keeps your secrets: every edit stays on your ${DEVICE}.`;
-export const APP_VERSION: string = appJson.expo.version;
+export const APP_VERSION: string = appJson.expo.version + (Platform.OS === 'web' ? ' (web beta)' : '');
 
 export { hasSeenWelcome, markWelcomeSeen } from './utils/files';

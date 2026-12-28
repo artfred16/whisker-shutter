@@ -47,7 +47,7 @@
     "ios": "expo run:ios",
     "web": "npm run web:skia && expo start --web",
     "web:skia": "cp node_modules/canvaskit-wasm/bin/full/canvaskit.wasm public/canvaskit.wasm",
-    "web:export": "npm run web:skia && expo export --platform web"
+    "web:export": "node scripts/build-web.mjs"
   },
   "private": true
 }

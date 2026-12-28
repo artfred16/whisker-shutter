@@ -16,7 +16,7 @@ npx expo run:ios          # build + run a dev build on iOS (first run generates 
 npx expo run:android      # same for Android (JDK 17 required — see the memory note)
 npx expo start            # start Metro to attach an already-built dev build
 npm run web               # web version in the browser
-npm run web:export        # web version as static files in dist/
+npm run web:export -- /releases/whisker/app   # web version in dist/, for that folder of the releases site
 npx tsc --noEmit          # typecheck — the only automated check in this repo
 ```
 
