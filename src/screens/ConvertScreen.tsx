@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { ActionBar } from '../components/ActionBar';
@@ -17,7 +17,8 @@ import { usePickedImage } from '../hooks/usePickedImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, spacing } from '../theme';
 import { loadSkImage, saveSkImage, type EncodeFormat } from '../utils/skia';
-import { formatBytes } from '../utils/media';
+import { releaseImage } from '../utils/surface';
+import { formatBytes } from '../utils/format';
 
 type OutFormat = Exclude<EncodeFormat, never>;
 type ImageInfo = EditableImage & { mimeType?: string | null; fileSize?: number | null };
@@ -73,12 +74,14 @@ export default function ConvertScreen({ navigation, route }: ScreenProps<'Conver
     if (scale < 100) ctx.resize({ width: target.width });
     const rendered = await ctx.renderAsync();
 
-    if (format === 'bmp') {
-      // Skia can't decode HEIC, so route through a native PNG first, then to BMP.
+    if (format === 'bmp' || (format === 'webp' && Platform.OS === 'web')) {
+      // Skia can't decode HEIC, so route through a native PNG first, then encode with Skia.
+      // WEBP takes this route in browsers because Safari can't write it.
       const png = await rendered.saveAsync({ format: SaveFormat.PNG });
       const skImage = await loadSkImage(png.uri);
-      const uri = saveSkImage(skImage, 'bmp');
-      return { uri, width: skImage.width(), height: skImage.height() };
+      const result = { uri: saveSkImage(skImage, format, quality), width: skImage.width(), height: skImage.height() };
+      releaseImage(skImage);
+      return result;
     }
 
     const fmt =

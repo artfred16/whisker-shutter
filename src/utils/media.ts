@@ -2,7 +2,10 @@ import { File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+
+import { Alert } from './alert';
+
 
 export type PickedImage = {
   uri: string;
@@ -94,8 +97,11 @@ async function withFriendlyName(uri: string, ext: string): Promise<string> {
   }
 }
 
-/** Save a file:// image to the device photo library. Throws on denial/failure. */
-export async function saveToLibrary(uri: string): Promise<void> {
+/**
+ * Save a file:// image to the device photo library. Throws on denial/failure.
+ * Returns what to tell the user, or null when there is nothing to say.
+ */
+export async function saveToLibrary(uri: string): Promise<string | null> {
   // Requesting write-only is the correct (and more grantable) scope for saving.
   const perm = await MediaLibrary.requestPermissionsAsync(true);
   if (!perm.granted) {
@@ -107,6 +113,7 @@ export async function saveToLibrary(uri: string): Promise<void> {
     // `saveToLibraryAsync` is deprecated in SDK 57 (throws at runtime); the
     // current API creates the asset directly.
     await MediaLibrary.Asset.create(await withFriendlyName(uri, ext));
+    return 'Your image was saved to the photo library.';
   } catch (e) {
     // The photo library can't ingest some formats (notably WEBP/BMP on iOS).
     // Give an actionable message instead of the raw native error.
@@ -127,17 +134,4 @@ export async function shareImage(uri: string): Promise<void> {
     return;
   }
   await Sharing.shareAsync(uri);
-}
-
-/** Human readable byte size, e.g. 1.4 MB. */
-export function formatBytes(bytes?: number | null): string {
-  if (bytes == null || bytes <= 0) return '—';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let value = bytes;
-  let i = 0;
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024;
-    i += 1;
-  }
-  return `${value.toFixed(value < 10 && i > 0 ? 1 : 0)} ${units[i]}`;
 }

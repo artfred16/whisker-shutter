@@ -1,0 +1,92 @@
+import { useEffect, useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, View, type AlertButton } from 'react-native';
+
+import { colors, font, radius, spacing } from '../theme';
+
+type Dialog = { id: number; title: string; message?: string; buttons: AlertButton[] };
+
+let queue: Dialog[] = [];
+let nextId = 1;
+let notify: (() => void) | null = null;
+
+/** react-native-web's Alert does nothing, so this one shows a dialog through DialogHost. */
+export const Alert = {
+  alert(title: string, message?: string, buttons?: AlertButton[]) {
+    queue = [...queue, { id: nextId++, title, message, buttons: buttons?.length ? buttons : [{ text: 'OK' }] }];
+    notify?.();
+  },
+};
+
+export function DialogHost() {
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    notify = () => refresh((n) => n + 1);
+    notify();
+    return () => {
+      notify = null;
+    };
+  }, []);
+
+  const dialog = queue[0];
+  if (!dialog) return null;
+
+  const close = (button?: AlertButton) => {
+    queue = queue.filter((d) => d.id !== dialog.id);
+    refresh((n) => n + 1);
+    button?.onPress?.();
+  };
+  // Esc is the same as Cancel, or as the only button.
+  const dismiss = () => {
+    const cancel = dialog.buttons.find((b) => b.style === 'cancel');
+    if (cancel) close(cancel);
+    else if (dialog.buttons.length === 1) close(dialog.buttons[0]);
+  };
+
+  return (
+    <Modal key={dialog.id} transparent animationType="fade" onRequestClose={dismiss}>
+      <View style={styles.backdrop}>
+        <View style={styles.card} role="alertdialog" aria-label={dialog.title}>
+          <Text style={styles.title}>{dialog.title}</Text>
+          {!!dialog.message && <Text style={styles.message}>{dialog.message}</Text>}
+          <View style={styles.buttons}>
+            {dialog.buttons.map((b, i) => (
+              <Pressable
+                key={`${i}-${b.text}`}
+                role="button"
+                onPress={() => close(b)}
+                style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+              >
+                <Text style={[styles.label, b.style === 'destructive' && styles.destructive]}>{b.text ?? 'OK'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+    backgroundColor: colors.overlay,
+  },
+  card: {
+    width: '100%',
+    maxWidth: 380,
+    padding: spacing.xl,
+    gap: spacing.sm,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+  },
+  title: { color: colors.text, fontSize: font.h3, fontWeight: '800' },
+  message: { color: colors.textDim, fontSize: font.body, lineHeight: 21 },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.md },
+  button: { paddingVertical: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt },
+  pressed: { opacity: 0.7 },
+  label: { color: colors.accent, fontSize: font.body, fontWeight: '700' },
+  destructive: { color: colors.danger },
+});

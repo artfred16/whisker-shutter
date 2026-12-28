@@ -26,7 +26,7 @@ export function Segmented<T extends string>({
         key={opt.value}
         onPress={() => onChange(opt.value)}
         // Active last: the scroll chip background used to override it, hiding the selection.
-        style={[styles.item, scroll && styles.itemScroll, active && styles.itemActive]}
+        style={[styles.item, scroll ? styles.itemScroll : styles.itemFill, active && styles.itemActive]}
       >
         <Text style={[styles.label, active && styles.labelActive]}>{opt.label}</Text>
       </Pressable>
@@ -59,14 +59,13 @@ const styles = StyleSheet.create({
   // the scroll items carry their own marginRight instead (see itemScroll).
   scrollContent: { paddingVertical: 2, paddingRight: spacing.sm },
   item: {
-    flex: 1,
     paddingVertical: spacing.sm,
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  itemFill: { flex: 1 },
   itemScroll: {
-    flex: 0,
     paddingHorizontal: spacing.lg,
     backgroundColor: colors.surfaceAlt,
     marginRight: spacing.sm,

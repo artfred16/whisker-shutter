@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Alert } from '../utils/alert';
 import {
   Canvas,
   ColorMatrix,
@@ -19,10 +20,12 @@ import { Segmented } from '../components/Segmented';
 import { Stage } from '../components/Stage';
 import { useEditorSession, type EditableImage } from '../editor/EditorSession';
 import { useExport } from '../hooks/useExport';
+import { useReleaseImage } from '../hooks/useReleaseImage';
 import { usePickedImage } from '../hooks/usePickedImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors } from '../theme';
-import { imageHasTransparency, loadSkImage, saveSkImage } from '../utils/skia';
+import { imageHasTransparency, loadSkImage, saveSurface } from '../utils/skia';
+import { makeOffscreen, releaseImage } from '../utils/surface';
 import {
   NEUTRAL,
   PRESETS,
@@ -47,6 +50,7 @@ export default function ColorScreen({ navigation, route }: ScreenProps<'Color'>)
   const image = studio ? session.image : picked.image;
 
   const [baseImg, setBaseImg] = useState<SkImage | null>(null);
+  useReleaseImage(baseImg);
   const [loading, setLoading] = useState(false);
   const [adj, setAdj] = useState<Adjustments>(NEUTRAL);
   const [presetKey, setPresetKey] = useState<string>('none');
@@ -77,6 +81,7 @@ export default function ColorScreen({ navigation, route }: ScreenProps<'Color'>)
     loadSkImage(image.uri)
       .then((img) => {
         if (alive) setBaseImg(img);
+        else releaseImage(img);
       })
       .catch((e) => Alert.alert('Could not load image', String(e?.message ?? e)))
       .finally(() => alive && setLoading(false));
@@ -103,7 +108,7 @@ export default function ColorScreen({ navigation, route }: ScreenProps<'Color'>)
     if (!baseImg) throw new Error('Image is not ready yet.');
     const w = baseImg.width();
     const h = baseImg.height();
-    const surface = Skia.Surface.MakeOffscreen(w, h);
+    const surface = makeOffscreen(w, h);
     if (!surface) throw new Error('Could not allocate a canvas for this image.');
     const canvas = surface.getCanvas();
     const paint = Skia.Paint();
@@ -112,7 +117,7 @@ export default function ColorScreen({ navigation, route }: ScreenProps<'Color'>)
     surface.flush();
     // Preserve transparency (PNG) only when the source really has transparent pixels.
     const fmt = imageHasTransparency(baseImg) ? 'png' : 'jpeg';
-    const uri = saveSkImage(surface.makeImageSnapshot(), fmt, 95);
+    const uri = saveSurface(surface, fmt, 95);
     return { uri, width: w, height: h };
   }, [baseImg, matrix]);
 

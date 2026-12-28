@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { colors, font, spacing } from '../theme';
 
 type Props = {
@@ -18,6 +18,6 @@ export function HeaderButton({ label, icon, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  btn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  btn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: Platform.OS === 'web' ? spacing.lg : 0 },
   label: { color: colors.accent, fontSize: font.body, fontWeight: '600' },
 });

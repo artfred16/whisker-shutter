@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert } from '../utils/alert';
 import type { EditableImage } from '../editor/EditorSession';
 import { saveToLibrary, shareImage } from '../utils/media';
 
@@ -25,8 +25,8 @@ export function useExport() {
     let uri: string | null = null;
     try {
       uri = await produce();
-      await saveToLibrary(uri);
-      Alert.alert('Saved', 'Your image was saved to the photo library.');
+      const message = await saveToLibrary(uri);
+      if (message) Alert.alert('Saved', message);
     } catch (e) {
       const message = messageOf(e);
       if (uri) {

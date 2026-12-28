@@ -6,9 +6,11 @@ import {
   FilterMode,
   MipmapMode,
   type SkImage,
+  type SkSurface,
 } from '@shopify/react-native-skia';
-import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { writeCacheFile } from './files';
+import { makeOffscreen, releaseImage } from './surface';
 
 /** True when the image carries a real (non-opaque) alpha channel. */
 export function imageHasAlpha(img: SkImage): boolean {
@@ -32,7 +34,7 @@ export function imageHasAlpha(img: SkImage): boolean {
 export function centerLuminance(img: SkImage): number {
   try {
     const S = 16;
-    const surface = Skia.Surface.MakeOffscreen(S, S);
+    const surface = makeOffscreen(S, S);
     if (!surface) return 0;
     const w = img.width();
     const h = img.height();
@@ -66,7 +68,7 @@ export function imageHasTransparency(img: SkImage): boolean {
     // bleeds a sub-1 alpha into its cell instead of being dropped, and use a
     // fairly high resolution + sensitive threshold to avoid missing it.
     const S = 128;
-    const surface = Skia.Surface.MakeOffscreen(S, S);
+    const surface = makeOffscreen(S, S);
     if (!surface) return true; // can't inspect — err toward preserving alpha
     surface
       .getCanvas()
@@ -97,20 +99,6 @@ export function imageHasTransparency(img: SkImage): boolean {
 }
 
 export type EncodeFormat = 'jpeg' | 'png' | 'webp' | 'bmp';
-
-let counter = 0;
-function uniqueName(ext: string): string {
-  counter += 1;
-  return `whiskershutter_${Date.now()}_${counter}.${ext}`;
-}
-
-/** Write raw bytes to a fresh file in the cache directory and return its file:// uri. */
-export function writeCacheFile(bytes: Uint8Array, ext: string): string {
-  const file = new File(Paths.cache, uniqueName(ext));
-  file.create();
-  file.write(bytes);
-  return file.uri;
-}
 
 async function decodeFromUri(uri: string): Promise<SkImage | null> {
   try {
@@ -181,4 +169,14 @@ export function saveSkImage(
   }
   const bytes = image.encodeToBytes(FORMAT_MAP[format], quality);
   return writeCacheFile(bytes, format === 'jpeg' ? 'jpg' : format);
+}
+
+/** Save what was drawn on an offscreen surface, and free the full-size copy it takes. */
+export function saveSurface(surface: SkSurface, format: EncodeFormat, quality = 100): string {
+  const image = surface.makeImageSnapshot();
+  try {
+    return saveSkImage(image, format, quality);
+  } finally {
+    releaseImage(image);
+  }
 }

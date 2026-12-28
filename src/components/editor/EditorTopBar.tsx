@@ -20,10 +20,12 @@ type Props = {
 
 function IconButton({
   icon,
+  label,
   onPress,
   disabled,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
+  label: string;
   onPress: () => void;
   disabled?: boolean;
 }) {
@@ -34,6 +36,8 @@ function IconButton({
         onPress();
       }}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       hitSlop={6}
       style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed, disabled && styles.disabled]}
     >
@@ -57,12 +61,12 @@ export function EditorTopBar({
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.bar, { paddingTop: insets.top + spacing.xs }]}>
-      <IconButton icon="close" onPress={onClose} />
+      <IconButton icon="close" label="Close" onPress={onClose} />
 
       <View style={styles.center}>
-        <IconButton icon="arrow-undo" onPress={onUndo} disabled={!canUndo} />
-        <IconButton icon="arrow-redo" onPress={onRedo} disabled={!canRedo} />
-        <IconButton icon="refresh" onPress={onReset} disabled={!canReset} />
+        <IconButton icon="arrow-undo" label="Undo" onPress={onUndo} disabled={!canUndo} />
+        <IconButton icon="arrow-redo" label="Redo" onPress={onRedo} disabled={!canRedo} />
+        <IconButton icon="refresh" label="Reset" onPress={onReset} disabled={!canReset} />
       </View>
 
       <Pressable

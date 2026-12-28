@@ -2,6 +2,9 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import type { EditableImage } from './EditorSession';
 
+/** False in the web version (projectStore.web.ts). */
+export const PROJECTS_SUPPORTED: boolean = true;
+
 /**
  * A persisted editing project. Working images live in the document directory
  * (not cache, which the OS can evict). On disk we store paths RELATIVE to the

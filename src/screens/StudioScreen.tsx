@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
-  Alert,
   Image as RNImage,
   Platform,
   Pressable,
@@ -11,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Alert } from '../utils/alert';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,7 +23,6 @@ import {
   Rect as SkiaRect,
   Skia,
   Text as SkiaText,
-  matchFont,
   type SkFont,
   type SkImage,
 } from '@shopify/react-native-skia';
@@ -40,13 +39,16 @@ import { ToolBar, type ToolId } from '../components/editor/ToolBar';
 import { ToolSheet } from '../components/editor/ToolSheet';
 import { ZoomPan } from '../components/editor/ZoomPan';
 import { useEditorSession, type EditableImage } from '../editor/EditorSession';
-import { getProject, saveProject } from '../editor/projectStore';
+import { getProject, PROJECTS_SUPPORTED, saveProject } from '../editor/projectStore';
 import { useExport } from '../hooks/useExport';
+import { useReleaseImage } from '../hooks/useReleaseImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, radius, spacing } from '../theme';
 import { clamp, fitContain, type Size } from '../utils/geometry';
 import { pickFromCamera, pickFromLibrary } from '../utils/media';
-import { centerLuminance, imageHasTransparency, loadSkImage, saveSkImage, type EncodeFormat } from '../utils/skia';
+import { centerLuminance, imageHasTransparency, loadSkImage, saveSkImage, saveSurface, type EncodeFormat } from '../utils/skia';
+import { boldFont, FONT_FAMILY, type FontKey, textWidth } from '../utils/fonts';
+import { makeOffscreen, releaseImage } from '../utils/surface';
 import { NEUTRAL, PRESETS, toMatrix, type Adjustments } from '../utils/colorMatrix';
 import {
   buildMaskClip,
@@ -92,26 +94,12 @@ const PRESET_OPTIONS = PRESETS.map((p) => ({ label: p.label, value: p.key }));
 const PEN_COLORS = ['#FF5D5D', '#FFBE4F', '#3ECF8E', '#4F8CFF', '#B98CFF', '#FFFFFF', '#111111'];
 const TEXT_COLORS = ['#FFFFFF', '#111111', '#FF5D5D', '#FFBE4F', '#3ECF8E', '#4F8CFF'];
 
-// Cross-platform font families (matchFont falls back to the system default if a
-// family isn't present on the device).
-type FontKey = 'sans' | 'serif' | 'mono' | 'rounded';
 const FONT_OPTIONS: SegmentOption<FontKey>[] = [
   { label: 'Sans', value: 'sans' },
   { label: 'Serif', value: 'serif' },
   { label: 'Mono', value: 'mono' },
   { label: 'Rounded', value: 'rounded' },
 ];
-const FONT_FAMILY: Record<FontKey, string> = {
-  sans: Platform.select({ ios: 'Helvetica', android: 'sans-serif', default: 'sans-serif' }) as string,
-  serif: Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' }) as string,
-  mono: Platform.select({ ios: 'Courier', android: 'monospace', default: 'monospace' }) as string,
-  rounded: Platform.select({
-    ios: 'Arial Rounded MT Bold',
-    android: 'sans-serif-medium',
-    default: 'sans-serif',
-  }) as string,
-};
-
 /** A single text or logo overlay item placed on the image. */
 type TextItem = {
   id: string;
@@ -135,7 +123,7 @@ function itemFont(item: TextItem, minDim: number): SkFont {
   const key = `${item.font}_${fontSize}`;
   let f = fontCache.get(key);
   if (!f) {
-    f = matchFont({ fontFamily: FONT_FAMILY[item.font], fontSize, fontWeight: 'bold' });
+    f = boldFont(FONT_FAMILY[item.font], fontSize);
     fontCache.set(key, f);
   }
   return f;
@@ -173,6 +161,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
   const [saving, setSaving] = useState(false);
 
   const [baseImg, setBaseImg] = useState<SkImage | null>(null);
+  useReleaseImage(baseImg);
   const [loading, setLoading] = useState(false);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [activeTool, setActiveTool] = useState<ToolId | null>(null);
@@ -235,6 +224,22 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
       // Resumed project that wasn't edited → don't re-save (would reset its
       // step count / date and re-sort it to the top).
       if (currentProjectId && cur.uri === baselineUriRef.current) return;
+      if (!PROJECTS_SUPPORTED) {
+        if (session.steps === 0) return; // an untouched photo is no loss
+        e.preventDefault();
+        Alert.alert('Leave without exporting?', 'Your edits are not kept. Export first to download the photo.', [
+          { text: 'Keep editing', style: 'cancel' },
+          {
+            text: 'Leave',
+            style: 'destructive',
+            onPress: () => {
+              savingRef.current = true;
+              navigation.dispatch(e.data.action);
+            },
+          },
+        ]);
+        return;
+      }
       e.preventDefault();
       savingRef.current = true;
       setSaving(true);
@@ -255,6 +260,15 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     });
     return unsub;
   }, [navigation, session, currentProjectId]);
+
+  // Closing or reloading the browser tab would lose the edits too.
+  const wouldLoseEdits = !PROJECTS_SUPPORTED && session.steps > 0;
+  useEffect(() => {
+    if (!wouldLoseEdits) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [wouldLoseEdits]);
 
   const onClose = useCallback(() => navigation.goBack(), [navigation]);
 
@@ -308,7 +322,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     }
     setLoading(true);
     loadSkImage(image.uri)
-      .then((img) => alive && setBaseImg(img))
+      .then((img) => (alive ? setBaseImg(img) : releaseImage(img)))
       .catch((e) => Alert.alert('Could not load image', messageOf(e)))
       .finally(() => alive && setLoading(false));
     return () => {
@@ -335,6 +349,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         : null,
     [activeTool, baseImg, effect, debouncedStrength, strengthToAmount],
   );
+  useReleaseImage(effImg);
 
   // ---- brush drawing callbacks ----
   const startStroke = useCallback((x: number, y: number) => {
@@ -623,7 +638,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
       if (!baseImg) throw new Error('Image is not ready yet.');
       const w = baseImg.width();
       const h = baseImg.height();
-      const surface = Skia.Surface.MakeOffscreen(w, h);
+      const surface = makeOffscreen(w, h);
       if (!surface) throw new Error('Could not allocate a canvas for this image.');
       const canvas = surface.getCanvas();
       const paint = Skia.Paint();
@@ -633,7 +648,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
       // Preserve transparency (PNG) only when the image really has transparent
       // pixels; otherwise JPEG keeps photos small.
       const fmt = imageHasTransparency(baseImg) ? 'png' : 'jpeg';
-      return { uri: saveSkImage(surface.makeImageSnapshot(), fmt, 95), width: w, height: h };
+      return { uri: saveSurface(surface, fmt, 95), width: w, height: h };
     }
     if (activeTool === 'blur') {
       if (!baseImg) throw new Error('Image is not ready yet.');
@@ -643,13 +658,14 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
       // Recompute the effect at the current strength so Apply matches the slider.
       const finalEff = makeEffectImage(baseImg, effect, strengthToAmount(strength));
       const uri = renderRetouch(baseImg, finalEff, frame, all);
+      releaseImage(finalEff);
       return { uri, width: baseImg.width(), height: baseImg.height() };
     }
     if (activeTool === 'text') {
       if (!baseImg) throw new Error('Image is not ready yet.');
       const W = baseImg.width();
       const H = baseImg.height();
-      const surface = Skia.Surface.MakeOffscreen(W, H);
+      const surface = makeOffscreen(W, H);
       if (!surface) throw new Error('Could not allocate a canvas for this image.');
       const canvas = surface.getCanvas();
       canvas.drawImage(baseImg, 0, 0);
@@ -660,7 +676,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         if (it.kind === 'text' && it.text.trim().length > 0) {
           const skFont = itemFont(it, minDim);
           const metrics = skFont.getMetrics();
-          const tw = skFont.measureText(it.text).width;
+          const tw = textWidth(skFont, it.text);
           const th = metrics.descent - metrics.ascent;
           const paint = Skia.Paint();
           paint.setColor(Skia.Color(it.color));
@@ -680,7 +696,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         }
       }
       surface.flush();
-      return { uri: saveSkImage(surface.makeImageSnapshot(), 'png'), width: W, height: H };
+      return { uri: saveSurface(surface, 'png'), width: W, height: H };
     }
     if (activeTool === 'crop') {
       const src = cropImg;
@@ -714,10 +730,13 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     const ctx = ImageManipulator.manipulate(image.uri);
     if (scale < 100) ctx.resize({ width: targetW });
     const rendered = await ctx.renderAsync();
-    if (format === 'bmp') {
+    // Safari can't write WEBP, so browsers encode it with Skia, like BMP.
+    if (format === 'bmp' || (format === 'webp' && Platform.OS === 'web')) {
       const png = await rendered.saveAsync({ format: SaveFormat.PNG });
       const sk = await loadSkImage(png.uri);
-      return { uri: saveSkImage(sk, 'bmp'), width: sk.width(), height: sk.height() };
+      const result = { uri: saveSkImage(sk, format, quality), width: sk.width(), height: sk.height() };
+      releaseImage(sk);
+      return result;
     }
     const fmt = format === 'png' ? SaveFormat.PNG : format === 'webp' ? SaveFormat.WEBP : SaveFormat.JPEG;
     const saved = await rendered.saveAsync({ format: fmt, compress: format === 'png' ? 1 : quality / 100 });
@@ -986,7 +1005,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         if (it.kind === 'text') {
           const skFont = itemFont(it, minDim);
           const metrics = skFont.getMetrics();
-          const tw = skFont.measureText(it.text || ' ').width;
+          const tw = textWidth(skFont, it.text || ' ');
           const th = metrics.descent - metrics.ascent;
           boxes.push({ id: it.id, kind: 'text', x: cx - tw / 2, y: cy - th / 2, w: tw, h: th });
           // While editing this item, the native TextInput shows the text instead.

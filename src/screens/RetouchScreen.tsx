@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../utils/alert';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import {
@@ -22,6 +23,8 @@ import { Segmented, type SegmentOption } from '../components/Segmented';
 import { Stage } from '../components/Stage';
 import { useEditorSession, type EditableImage } from '../editor/EditorSession';
 import { useExport } from '../hooks/useExport';
+import { releaseImage } from '../utils/surface';
+import { useReleaseImage } from '../hooks/useReleaseImage';
 import { usePickedImage } from '../hooks/usePickedImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, radius, spacing } from '../theme';
@@ -58,6 +61,7 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
   const image = studio ? session.image : picked.image;
 
   const [baseImg, setBaseImg] = useState<SkImage | null>(null);
+  useReleaseImage(baseImg);
   const [loading, setLoading] = useState(false);
 
   const [tool, setTool] = useState<Tool>('region');
@@ -96,7 +100,10 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
     setLoading(true);
     loadSkImage(image.uri)
       .then((img) => {
-        if (!alive) return;
+        if (!alive) {
+          releaseImage(img);
+          return;
+        }
         setBaseImg(img);
         setStrokes([]);
         setCurrent(null);
@@ -117,6 +124,7 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
     () => (baseImg ? makeEffectImage(baseImg, effect, amount) : null),
     [baseImg, effect, amount],
   );
+  useReleaseImage(effImg);
 
   const startStroke = useCallback((x: number, y: number) => {
     const st: Stroke = {

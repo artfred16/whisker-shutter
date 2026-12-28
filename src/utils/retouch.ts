@@ -11,7 +11,8 @@ import {
   type SkPath,
 } from '@shopify/react-native-skia';
 import type { Size } from './geometry';
-import { saveSkImage } from './skia';
+import { saveSurface } from './skia';
+import { makeOffscreen, portable, releaseImage } from './surface';
 
 export type Point = { x: number; y: number };
 export type StrokeKind = 'mask' | 'pen';
@@ -59,21 +60,11 @@ export function buildMaskClip(strokes: Stroke[], sx = 1, sy = 1): SkPath {
   return b.build();
 }
 
-/**
- * A snapshot from an offscreen surface is texture-backed and bound to that
- * surface's GPU context; drawing it in the on-screen <Canvas> (a different
- * context) renders blank. makeNonTextureImage() copies it to a CPU-backed
- * image that composites reliably in any canvas or other offscreen surface.
- */
-function portable(img: SkImage): SkImage {
-  return img.makeNonTextureImage() ?? img;
-}
-
 /** Full-image gaussian blur. */
 export function makeBlurImage(base: SkImage, sigma: number): SkImage {
   const w = base.width();
   const h = base.height();
-  const surface = Skia.Surface.MakeOffscreen(w, h);
+  const surface = makeOffscreen(w, h);
   if (!surface) return base;
   const canvas = surface.getCanvas();
   const paint = Skia.Paint();
@@ -89,7 +80,7 @@ export function makePixelImage(base: SkImage, block: number): SkImage {
   const h = base.height();
   const sw = Math.max(1, Math.round(w / block));
   const sh = Math.max(1, Math.round(h / block));
-  const small = Skia.Surface.MakeOffscreen(sw, sh);
+  const small = makeOffscreen(sw, sh);
   if (!small) return base;
   small
     .getCanvas()
@@ -99,7 +90,7 @@ export function makePixelImage(base: SkImage, block: number): SkImage {
   // reads real pixels rather than an unbound texture.
   const smallImg = portable(small.makeImageSnapshot());
 
-  const full = Skia.Surface.MakeOffscreen(w, h);
+  const full = makeOffscreen(w, h);
   if (!full) return smallImg;
   full
     .getCanvas()
@@ -112,6 +103,7 @@ export function makePixelImage(base: SkImage, block: number): SkImage {
       Skia.Paint(),
     );
   full.flush();
+  releaseImage(smallImg);
   return portable(full.makeImageSnapshot());
 }
 
@@ -135,7 +127,7 @@ export function renderRetouch(
   const sx = w / display.width;
   const sy = h / display.height;
 
-  const surface = Skia.Surface.MakeOffscreen(w, h);
+  const surface = makeOffscreen(w, h);
   if (!surface) throw new Error('Could not allocate a canvas for this image.');
   const canvas = surface.getCanvas();
 
@@ -168,5 +160,5 @@ export function renderRetouch(
   }
 
   surface.flush();
-  return saveSkImage(surface.makeImageSnapshot(), 'png');
+  return saveSurface(surface, 'png');
 }

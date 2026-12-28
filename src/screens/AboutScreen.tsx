@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn, useReducedMotion } from 'react-native-reanimated';
-import { APP_NAME, APP_VERSION, NAME_STORY, SLOGAN, markWelcomeSeen } from '../brand';
+import { APP_NAME, APP_VERSION, DEVICE, NAME_STORY, SLOGAN, markWelcomeSeen } from '../brand';
 import { Button } from '../components/Button';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
@@ -72,7 +72,7 @@ export default function AboutScreen({ navigation, route }: ScreenProps<'About'>)
             <Ionicons name="lock-closed" size={18} color={colors.success} />
           </View>
           <Text style={styles.rowText}>
-            Every edit runs on-device. Your photos and projects never leave your phone — nothing is uploaded.
+            Every edit runs on-device. Your photos and projects never leave your {DEVICE} — nothing is uploaded.
           </Text>
         </View>
       </View>

@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from './src/theme';
 import type { RootStackParamList } from './src/navigation/types';
 import { EditorSessionProvider } from './src/editor/EditorSession';
+import { DialogHost } from './src/utils/alert';
 import HomeScreen from './src/screens/HomeScreen';
 import AboutScreen from './src/screens/AboutScreen';
 import { hasSeenWelcome } from './src/brand';
@@ -104,6 +105,7 @@ export default function App() {
               />
             </Stack.Navigator>
           </NavigationContainer>
+          <DialogHost />
         </EditorSessionProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

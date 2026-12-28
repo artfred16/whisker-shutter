@@ -1,9 +1,8 @@
-import { APP_NAME, SLOGAN } from '../brand';
+import { APP_NAME, DEVICE, SLOGAN } from '../brand';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useState } from 'react';
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Alert } from '../utils/alert';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
@@ -187,7 +187,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
       </View>
 
       <Text style={styles.footnote}>
-        All editing happens on-device. Your photos never leave your phone.
+        All editing happens on-device. Your photos never leave your {DEVICE}.
       </Text>
     </ScrollView>
   );

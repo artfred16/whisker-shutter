@@ -15,6 +15,8 @@ npm install
 npx expo run:ios          # build + run a dev build on iOS (first run generates ios/, installs pods)
 npx expo run:android      # same for Android (JDK 17 required — see the memory note)
 npx expo start            # start Metro to attach an already-built dev build
+npm run web               # web version in the browser
+npm run web:export        # web version as static files in dist/
 npx tsc --noEmit          # typecheck — the only automated check in this repo
 ```
 
@@ -99,6 +101,20 @@ preserve:
 - `StudioScreen` saves on **any** exit via a navigation `beforeRemove` listener (X
   button, Android back, iOS swipe-back all funnel through it); a failed save keeps
   the user on the screen so edits aren't lost.
+
+### Web version
+
+Same screens; what a browser does differently is in `.web.ts(x)` files next to the native ones.
+- `boot.web.ts` loads Skia (WebAssembly) and the fonts before requiring `App`. Nothing it
+  imports at the top may import Skia's main entry.
+- Use `makeOffscreen`, `saveSurface`, `portable` and `releaseImage` / `useReleaseImage`
+  (`src/utils/surface.ts`, `src/utils/skia.ts`), not `Skia.Surface.MakeOffscreen`. Browsers never
+  free Skia images on their own. `src/utils/skiaWeb.ts` does the same for Skia's own pictures.
+- Some Skia calls throw on web ("Not implemented on React Native Web"), e.g. `matchFont` and
+  `measureText`; use `src/utils/fonts.ts`.
+- Import `Alert` from `src/utils/alert`; react-native-web's does nothing.
+- A `.web.tsx` file needs a `.tsx` native twin: Metro prefers a plain `.ts` over it.
+- Projects are not saved on web (`PROJECTS_SUPPORTED`); Studio asks before discarding edits.
 
 ### Navigation & theme
 

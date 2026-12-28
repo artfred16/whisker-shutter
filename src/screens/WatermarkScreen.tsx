@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { Alert } from '../utils/alert';
 import {
   Canvas,
   Group,
   Image as SkiaImage,
   Skia,
   Text as SkiaText,
-  matchFont,
   type SkImage,
 } from '@shopify/react-native-skia';
 
@@ -30,11 +29,14 @@ import { Segmented, type SegmentOption } from '../components/Segmented';
 import { Stage } from '../components/Stage';
 import { useEditorSession, type EditableImage } from '../editor/EditorSession';
 import { useExport } from '../hooks/useExport';
+import { useReleaseImage } from '../hooks/useReleaseImage';
 import { usePickedImage } from '../hooks/usePickedImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, radius, spacing } from '../theme';
 import { pickFromLibrary } from '../utils/media';
-import { loadSkImage, saveSkImage } from '../utils/skia';
+import { loadSkImage, saveSurface } from '../utils/skia';
+import { boldFont, textWidth as measureWidth } from '../utils/fonts';
+import { makeOffscreen, releaseImage } from '../utils/surface';
 
 type Mode = 'text' | 'logo';
 type HPos = 'left' | 'center' | 'right';
@@ -67,6 +69,7 @@ export default function WatermarkScreen({ navigation, route }: ScreenProps<'Wate
   const image = studio ? session.image : picked.image;
 
   const [baseImg, setBaseImg] = useState<SkImage | null>(null);
+  useReleaseImage(baseImg);
   const [loading, setLoading] = useState(false);
 
   const [mode, setMode] = useState<Mode>('text');
@@ -96,7 +99,7 @@ export default function WatermarkScreen({ navigation, route }: ScreenProps<'Wate
     }
     setLoading(true);
     loadSkImage(image.uri)
-      .then((img) => alive && setBaseImg(img))
+      .then((img) => (alive ? setBaseImg(img) : releaseImage(img)))
       .catch((e) => Alert.alert('Could not load image', String(e?.message ?? e)))
       .finally(() => alive && setLoading(false));
     return () => {
@@ -119,7 +122,7 @@ export default function WatermarkScreen({ navigation, route }: ScreenProps<'Wate
     if (!baseImg) throw new Error('Image is not ready yet.');
     const W = baseImg.width();
     const H = baseImg.height();
-    const surface = Skia.Surface.MakeOffscreen(W, H);
+    const surface = makeOffscreen(W, H);
     if (!surface) throw new Error('Could not allocate a canvas for this image.');
     const canvas = surface.getCanvas();
     canvas.drawImage(baseImg, 0, 0);
@@ -127,9 +130,9 @@ export default function WatermarkScreen({ navigation, route }: ScreenProps<'Wate
 
     if (mode === 'text' && text.trim().length > 0) {
       const fontSize = (size / 100) * Math.min(W, H);
-      const skFont = matchFont({ fontFamily: 'sans-serif', fontSize, fontWeight: 'bold' });
+      const skFont = boldFont('sans-serif', fontSize);
       const metrics = skFont.getMetrics();
-      const textWidth = skFont.measureText(text).width;
+      const textWidth = measureWidth(skFont, text);
       const textHeight = metrics.descent - metrics.ascent;
       const x = hOffset(hPos, W, textWidth, margin);
       const top = vOffset(vPos, H, textHeight, margin);
@@ -155,7 +158,7 @@ export default function WatermarkScreen({ navigation, route }: ScreenProps<'Wate
     }
 
     surface.flush();
-    const uri = saveSkImage(surface.makeImageSnapshot(), 'png');
+    const uri = saveSurface(surface, 'png');
     return { uri, width: W, height: H };
   }, [baseImg, mode, text, size, hPos, vPos, textColor, opacity, logoImg]);
 
@@ -329,9 +332,9 @@ function PreviewCanvas({
   const textLayout = useMemo(() => {
     if (mode !== 'text' || text.trim().length === 0) return null;
     const fontSize = (size / 100) * Math.min(dw, dh);
-    const skFont = matchFont({ fontFamily: 'sans-serif', fontSize, fontWeight: 'bold' });
+    const skFont = boldFont('sans-serif', fontSize);
     const metrics = skFont.getMetrics();
-    const textWidth = skFont.measureText(text).width;
+    const textWidth = measureWidth(skFont, text);
     const textHeight = metrics.descent - metrics.ascent;
     const x = hOffset(hPos, dw, textWidth, margin);
     const top = vOffset(vPos, dh, textHeight, margin);
