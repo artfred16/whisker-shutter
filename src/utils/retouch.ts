@@ -24,6 +24,15 @@ export type Stroke = {
 };
 export type BrushEffect = 'blur' | 'pixelate';
 
+/** The same strokes on a preview of another size. */
+export function scaleStrokes(strokes: Stroke[], by: number): Stroke[] {
+  return strokes.map((s) => ({
+    ...s,
+    width: s.width * by,
+    points: s.points.map((p) => ({ x: p.x * by, y: p.y * by })),
+  }));
+}
+
 /** Build a Skia stroke path from points, scaling each by (sx, sy). */
 export function buildPath(points: Point[], sx = 1, sy = 1): SkPath {
   // PathBuilder replaces the deprecated mutable SkPath.moveTo/lineTo (Skia 2.6+).

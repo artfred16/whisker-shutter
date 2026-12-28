@@ -1,7 +1,9 @@
 import { StatusBar } from 'expo-status-bar';
+import { useRef } from 'react';
 import {
   DefaultTheme,
   NavigationContainer,
+  type NavigationContainerRef,
   type Theme,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -12,6 +14,7 @@ import { colors } from './src/theme';
 import type { RootStackParamList } from './src/navigation/types';
 import { EditorSessionProvider } from './src/editor/EditorSession';
 import { DialogHost } from './src/utils/alert';
+import { useBrowserBack } from './src/utils/back';
 import HomeScreen from './src/screens/HomeScreen';
 import AboutScreen from './src/screens/AboutScreen';
 import { hasSeenWelcome } from './src/brand';
@@ -41,12 +44,14 @@ const navTheme: Theme = {
 };
 
 export default function App() {
+  const navigation = useRef<NavigationContainerRef<RootStackParamList>>(null);
+  const onNavigate = useBrowserBack(navigation);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
         <EditorSessionProvider>
-          <NavigationContainer theme={navTheme}>
+          <NavigationContainer ref={navigation} theme={navTheme} onStateChange={onNavigate}>
             <Stack.Navigator
               initialRouteName={firstLaunch ? 'About' : 'Home'}
               screenOptions={{

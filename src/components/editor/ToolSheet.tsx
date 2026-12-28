@@ -14,6 +14,8 @@ type Props = {
   applyDisabled?: boolean;
   /** Hide the bottom action row (e.g. while the keyboard is up). */
   compact?: boolean;
+  /** Fills the side panel instead of sliding up over the bottom. */
+  side?: boolean;
   children: ReactNode;
 };
 
@@ -22,14 +24,14 @@ type Props = {
  * Cancel / Apply sit at the bottom under the thumb (like the system photo editors), and
  * the panel is only as tall as its controls so the photo keeps most of the screen.
  */
-export function ToolSheet({ title, onApply, onCancel, applying, applyDisabled, compact, children }: Props) {
+export function ToolSheet({ title, onApply, onCancel, applying, applyDisabled, compact, side, children }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const applyOff = applying || applyDisabled;
   return (
-    <Animated.View entering={SlideInDown.duration(180)} style={styles.sheet}>
+    <Animated.View entering={side ? undefined : SlideInDown.duration(180)} style={[styles.sheet, side && styles.sheetSide]}>
       <ScrollView
-        style={{ maxHeight: height * 0.34 }}
+        style={side ? styles.scrollSide : { maxHeight: height * 0.34 }}
         contentContainerStyle={styles.bodyContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -81,6 +83,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
   },
+  sheetSide: { flex: 1, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  scrollSide: { flex: 1 },
   bodyContent: { paddingTop: spacing.lg, paddingBottom: spacing.sm },
   body: { paddingHorizontal: spacing.lg, gap: spacing.md },
   actions: {

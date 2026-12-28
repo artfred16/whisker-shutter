@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View, type AlertButton } from 'react-native';
 
 import { colors, font, radius, spacing } from '../theme';
+import { useBackHandler } from './back';
 
 type Dialog = { id: number; title: string; message?: string; buttons: AlertButton[] };
 
@@ -27,20 +28,22 @@ export function DialogHost() {
     };
   }, []);
 
-  const dialog = queue[0];
-  if (!dialog) return null;
+  const dialog: Dialog | undefined = queue[0];
 
   const close = (button?: AlertButton) => {
-    queue = queue.filter((d) => d.id !== dialog.id);
+    queue = queue.filter((d) => d !== dialog);
     refresh((n) => n + 1);
     button?.onPress?.();
   };
-  // Esc is the same as Cancel, or as the only button.
+  // Esc and the Back button are the same as Cancel, or as the only button.
   const dismiss = () => {
+    if (!dialog) return;
     const cancel = dialog.buttons.find((b) => b.style === 'cancel');
     if (cancel) close(cancel);
     else if (dialog.buttons.length === 1) close(dialog.buttons[0]);
   };
+  useBackHandler(!!dialog, dismiss);
+  if (!dialog) return null;
 
   return (
     <Modal key={dialog.id} transparent animationType="fade" onRequestClose={dismiss}>

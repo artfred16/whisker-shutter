@@ -5,6 +5,7 @@ import Animated, { FadeInDown, ZoomIn, useReducedMotion } from 'react-native-rea
 import { APP_NAME, APP_VERSION, DEVICE, NAME_STORY, SLOGAN, markWelcomeSeen } from '../brand';
 import { Button } from '../components/Button';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useWideLayout } from '../hooks/useWideLayout';
 import { colors, font, radius, spacing } from '../theme';
 import type { ScreenProps } from '../navigation/types';
 
@@ -25,6 +26,7 @@ const CAPABILITIES: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
 export default function AboutScreen({ navigation, route }: ScreenProps<'About'>) {
   const welcome = route.params?.welcome ?? false;
   const insets = useSafeAreaInsets();
+  const { wide } = useWideLayout();
   const still = useReducedMotion();
   useEffect(() => {
     if (welcome) markWelcomeSeen();
@@ -37,6 +39,7 @@ export default function AboutScreen({ navigation, route }: ScreenProps<'About'>)
       style={styles.root}
       contentContainerStyle={[
         styles.content,
+        wide && styles.contentWide,
         { paddingTop: welcome ? insets.top + spacing.xl : spacing.lg, paddingBottom: welcome ? spacing.lg : insets.bottom + spacing.xl },
       ]}
       showsVerticalScrollIndicator={false}
@@ -130,7 +133,9 @@ export default function AboutScreen({ navigation, route }: ScreenProps<'About'>)
     </ScrollView>
     {welcome && (
       <View style={[styles.welcomeBar, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-        <Button title="Start editing" icon="sparkles" onPress={() => navigation.replace('Home')} fullWidth />
+        <View style={[styles.start, wide && styles.contentWide]}>
+          <Button title="Start editing" icon="sparkles" onPress={() => navigation.replace('Home')} fullWidth />
+        </View>
         <Text style={styles.version}>Version {APP_VERSION}</Text>
       </View>
     )}
@@ -141,6 +146,7 @@ export default function AboutScreen({ navigation, route }: ScreenProps<'About'>)
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg, gap: spacing.lg },
+  contentWide: { width: '100%', maxWidth: 640, alignSelf: 'center' },
   header: { alignItems: 'center', gap: spacing.xs, paddingTop: spacing.md },
   logo: {
     width: 128,
@@ -158,6 +164,7 @@ const styles = StyleSheet.create({
   version: { color: colors.textFaint, fontSize: font.small, marginTop: spacing.xs },
   slogan: { color: colors.accent, fontSize: font.h3, fontWeight: '800', textAlign: 'center' },
   blurbName: { color: colors.text, fontWeight: '700' },
+  start: { width: '100%' },
   welcomeBar: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

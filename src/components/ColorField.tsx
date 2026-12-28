@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { colors, font, radius, spacing } from '../theme';
+import { useBackHandler } from '../utils/back';
 import { Button } from './Button';
 import { ColorPicker } from './ColorPicker';
 
@@ -18,6 +19,8 @@ type Props = {
  */
 export function ColorSwatchRow({ value, presets, onChange }: Props) {
   const [open, setOpen] = useState(false);
+  // On phones the pop-up handles Back itself.
+  useBackHandler(open && Platform.OS === 'web', () => setOpen(false));
   const norm = value.toLowerCase();
   const isCustom = !presets.some((c) => c.toLowerCase() === norm);
 
@@ -32,6 +35,8 @@ export function ColorSwatchRow({ value, presets, onChange }: Props) {
       ))}
       <Pressable
         onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Custom color"
         style={[
           styles.swatch,
           styles.custom,
@@ -80,6 +85,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
+    maxWidth: 420,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,

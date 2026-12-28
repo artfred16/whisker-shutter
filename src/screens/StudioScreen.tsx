@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  BackHandler,
   Image as RNImage,
   Platform,
   Pressable,
@@ -41,6 +40,9 @@ import { ZoomPan } from '../components/editor/ZoomPan';
 import { useEditorSession, type EditableImage } from '../editor/EditorSession';
 import { getProject, PROJECTS_SUPPORTED, saveProject } from '../editor/projectStore';
 import { useExport } from '../hooks/useExport';
+import { useWideLayout } from '../hooks/useWideLayout';
+import { useBackHandler } from '../utils/back';
+import { HAS_MOUSE } from '../utils/pointer';
 import { useReleaseImage } from '../hooks/useReleaseImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, radius, spacing } from '../theme';
@@ -54,6 +56,7 @@ import {
   buildMaskClip,
   buildPath,
   makeEffectImage,
+  scaleStrokes,
   renderRetouch,
   type BrushEffect,
   type Stroke,
@@ -152,6 +155,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
   const session = useEditorSession();
   const { busy: exporting, save } = useExport();
   const image = session.image;
+  const { wide, panelWidth } = useWideLayout();
 
   const projectIdParam = route.params?.projectId;
   // Stays null until the resume actually succeeds, so an exit during/after a
@@ -532,15 +536,10 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     grabRef.current = null;
   }, []);
 
-  // Android back with a tool open closes the tool (like its ✕) instead of leaving the Studio.
-  useEffect(() => {
-    if (!activeTool) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!applying) cancelTool();
-      return true;
-    });
-    return () => sub.remove();
-  }, [activeTool, applying, cancelTool]);
+  // Back with a tool open closes the tool (like its ✕) instead of leaving the Studio.
+  useBackHandler(activeTool !== null, () => {
+    if (!applying) cancelTool();
+  });
 
   // ---- global undo/redo ----
   // The top-bar Undo/Redo work everywhere. Inside a tool they step through that tool's
@@ -579,6 +578,27 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
     h.last = snap;
     setHistVersion((v) => v + 1);
   }, [activeTool, snap]);
+
+  // Strokes are kept in on-screen pixels. When the preview changes size (a browser window
+  // being resized), scale them along, including the ones Undo can bring back.
+  const strokeFrameRef = useRef(0);
+  useEffect(() => {
+    const width = frameRef.current.width;
+    const by = strokeFrameRef.current > 0 ? width / strokeFrameRef.current : 1;
+    if (width < 1) return;
+    strokeFrameRef.current = width;
+    if (activeTool !== 'blur' || by === 1) return;
+    const h = hist.current;
+    const seen = new Map<Stroke[], Stroke[]>();
+    const scaled = (list: Stroke[]) => {
+      if (!seen.has(list)) seen.set(list, scaleStrokes(list, by));
+      return seen.get(list)!;
+    };
+    h.past = h.past.map((x) => ({ ...x, strokes: scaled(x.strokes) }));
+    h.future = h.future.map((x) => ({ ...x, strokes: scaled(x.strokes) }));
+    if (h.last) h.last = { ...h.last, strokes: scaled(h.last.strokes) };
+    setStrokes(scaled);
+  });
 
   const restoreSnap = useCallback((x: ToolSnap) => {
     hist.current.last = x;
@@ -849,6 +869,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         )}
       </View>
 
+      <View style={[styles.body, wide && styles.bodyWide]}>
       <View
         style={styles.stage}
         onLayout={(e) => {
@@ -858,7 +879,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         }}
       >
         {dw > 1 && dh > 1 && (
-          <ZoomPan width={dw} height={dh} resetKey={previewImage.uri}>
+          <ZoomPan width={dw} height={dh} resetKey={previewImage.uri} dragPans={!activeTool}>
             {activeTool === 'crop' && cropImg ? (
               <View style={{ width: dw, height: dh }}>
                 <RNImage
@@ -928,7 +949,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         {activeTool === 'blur' && strokes.length === 0 && !current && (
           <View style={styles.stageHint} pointerEvents="none">
             <Text style={styles.stageHintText}>
-              {bTool === 'pen' ? 'Draw on the photo' : 'Paint over what to hide'} · pinch to zoom
+              {bTool === 'pen' ? 'Draw on the photo' : 'Paint over what to hide'} · {HAS_MOUSE ? 'scroll' : 'pinch'} to zoom
             </Text>
           </View>
         )}
@@ -939,8 +960,10 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         )}
       </View>
 
+      <View style={wide && [styles.panel, { width: panelWidth }]}>
       {activeTool && (
         <ToolSheet
+          side={wide}
           title={TOOL_TITLE[activeTool]}
           onApply={applyTool}
           onCancel={cancelTool}
@@ -952,7 +975,9 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
       )}
 
       {/* The tool sheet replaces the bar while a tool is open (its ✕/✓ sit at the bottom). */}
-      {!activeTool && <ToolBar active={activeTool} onSelect={openTool} />}
+      {!activeTool && <ToolBar active={activeTool} onSelect={openTool} side={wide} />}
+      </View>
+      </View>
 
       {saving && (
         <View style={styles.savingOverlay}>
@@ -1213,6 +1238,9 @@ const styles = StyleSheet.create({
   },
   info: { color: colors.textDim, fontSize: font.small, fontWeight: '600' },
   change: { color: colors.accent, fontSize: font.small, fontWeight: '700' },
+  body: { flex: 1 },
+  bodyWide: { flexDirection: 'row' },
+  panel: { borderLeftWidth: 1, borderLeftColor: colors.border, backgroundColor: colors.bg },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   loadingOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   loadingFull: { alignItems: 'center', justifyContent: 'center' },

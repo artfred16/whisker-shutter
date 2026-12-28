@@ -3,6 +3,8 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
+import { useWideLayout } from '../hooks/useWideLayout';
+import { HAS_MOUSE } from '../utils/pointer';
 import { Button } from './Button';
 
 type Props = {
@@ -17,6 +19,7 @@ type Props = {
 /** Full-bleed empty state shown before an image is chosen. */
 export function PickPrompt({ title, subtitle, onLibrary, onCamera, onClose }: Props) {
   const insets = useSafeAreaInsets();
+  const { wide } = useWideLayout();
   // Picking can take several seconds (the picker copies the full-size photo), so show
   // progress instead of looking stuck. Buttons stay tappable: if Android kills the
   // picker its promise may never settle, and disabled buttons would trap the user.
@@ -47,7 +50,7 @@ export function PickPrompt({ title, subtitle, onLibrary, onCamera, onClose }: Pr
           <Ionicons name="close" size={26} color={colors.text} />
         </Pressable>
       )}
-      <View style={styles.dropZone}>
+      <View style={[styles.dropZone, wide && styles.column]}>
         {busy ? (
           <>
             <ActivityIndicator size="large" color={colors.accent} />
@@ -64,15 +67,18 @@ export function PickPrompt({ title, subtitle, onLibrary, onCamera, onClose }: Pr
           </>
         )}
       </View>
-      <View style={styles.actions}>
+      <View style={[styles.actions, wide && styles.column]}>
         <Button title="Choose photo" icon="image-outline" onPress={run(onLibrary)} fullWidth />
-        <Button
-          title="Take photo"
-          icon="camera-outline"
-          variant="secondary"
-          onPress={run(onCamera)}
-          fullWidth
-        />
+        {/* A computer would only show the same file window again. */}
+        {!HAS_MOUSE && (
+          <Button
+            title="Take photo"
+            icon="camera-outline"
+            variant="secondary"
+            onPress={run(onCamera)}
+            fullWidth
+          />
+        )}
       </View>
     </View>
   );
@@ -89,6 +95,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  column: { width: '100%', maxWidth: 560, alignSelf: 'center' },
   dropZone: {
     flex: 1,
     maxHeight: 360,

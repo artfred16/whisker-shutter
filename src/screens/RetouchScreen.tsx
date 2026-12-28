@@ -34,6 +34,7 @@ import {
   buildMaskClip,
   buildPath,
   makeEffectImage,
+  scaleStrokes,
   renderRetouch,
   type BrushEffect,
   type Stroke,
@@ -126,6 +127,9 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
   );
   useReleaseImage(effImg);
 
+  // Strokes are kept in on-screen pixels, so they follow the preview's size.
+  const rescale = useCallback((by: number) => setStrokes((s) => scaleStrokes(s, by)), []);
+
   const startStroke = useCallback((x: number, y: number) => {
     const st: Stroke = {
       kind: toolRef.current === 'pen' ? 'pen' : 'mask',
@@ -201,7 +205,7 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
   return (
     <EditorLayout
       preview={
-        <Stage ratio={image.width / image.height}>
+        <Stage ratio={image.width / image.height} onResize={rescale}>
           {(size) => {
             frameRef.current = size;
             const dw = size.width;

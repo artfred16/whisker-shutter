@@ -1,4 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useWideLayout } from '../hooks/useWideLayout';
 import { colors, font, radius, spacing } from '../theme';
 
 export type SegmentOption<T extends string> = {
@@ -19,6 +20,7 @@ export function Segmented<T extends string>({
   onChange,
   scroll,
 }: Props<T>) {
+  const { wide } = useWideLayout();
   const items = options.map((opt) => {
     const active = opt.value === value;
     return (
@@ -33,6 +35,8 @@ export function Segmented<T extends string>({
     );
   });
 
+  // A mouse can't easily scroll sideways, and the side panel has room for a second line.
+  if (scroll && wide) return <View style={styles.wrap}>{items}</View>;
   if (scroll) {
     return (
       <ScrollView
@@ -55,6 +59,7 @@ const styles = StyleSheet.create({
     padding: 4,
     gap: 4,
   },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.sm },
   // `gap` is unreliable in a horizontal ScrollView's contentContainerStyle;
   // the scroll items carry their own marginRight instead (see itemScroll).
   scrollContent: { paddingVertical: 2, paddingRight: spacing.sm },

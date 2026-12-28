@@ -23,13 +23,15 @@ export const TOOLS: ToolDef[] = [
 type Props = {
   active: ToolId | null;
   onSelect: (id: ToolId) => void;
+  /** A list in the side panel instead of a row at the bottom. */
+  side?: boolean;
 };
 
-export function ToolBar({ active, onSelect }: Props) {
+export function ToolBar({ active, onSelect, side }: Props) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
-      <View style={styles.content}>
+    <View style={[styles.bar, side && styles.barSide, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
+      <View style={side ? styles.contentSide : styles.content}>
         {TOOLS.map((tool) => {
           const isActive = tool.id === active;
           return (
@@ -39,7 +41,8 @@ export function ToolBar({ active, onSelect }: Props) {
                 Haptics.selectionAsync().catch(() => {});
                 onSelect(tool.id);
               }}
-              style={styles.item}
+              accessibilityRole="button"
+              style={side ? styles.itemSide : styles.item}
             >
               <View style={[styles.iconWrap, isActive && styles.iconWrapActive]}>
                 <Ionicons
@@ -48,7 +51,7 @@ export function ToolBar({ active, onSelect }: Props) {
                   color={isActive ? '#26150A' : colors.text}
                 />
               </View>
-              <Text style={[styles.label, isActive && styles.labelActive]}>{tool.label}</Text>
+              <Text style={[styles.label, side && styles.labelSide, isActive && styles.labelActive]}>{tool.label}</Text>
             </Pressable>
           );
         })}
@@ -68,6 +71,10 @@ const styles = StyleSheet.create({
   // clipped the last one off the edge.
   content: { flexDirection: 'row', paddingHorizontal: spacing.sm },
   item: { flex: 1, alignItems: 'center', gap: 4 },
+  barSide: { flex: 1, borderTopWidth: 0, paddingTop: spacing.lg },
+  contentSide: { paddingHorizontal: spacing.lg, gap: spacing.sm },
+  itemSide: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  labelSide: { color: colors.text, fontSize: font.body },
   iconWrap: {
     width: 48,
     height: 48,

@@ -1,5 +1,5 @@
 import Slider from '@react-native-community/slider';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, font, spacing } from '../theme';
 
 type Props = {
@@ -41,7 +41,9 @@ export function LabeledSlider({
         minimumValue={min}
         maximumValue={max}
         step={step}
-        value={value}
+        // The slider's web version takes a starting value of 0 for "not set" and shows the
+        // minimum instead. It rounds this one to 0.
+        value={Platform.OS === 'web' && value === 0 ? 1e-9 : value}
         onValueChange={onChange}
         minimumTrackTintColor={colors.primary}
         maximumTrackTintColor={colors.border}

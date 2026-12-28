@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { clamp } from '../../utils/geometry';
+import { useMouseZoom } from './useMouseZoom';
 
 const MAX_SCALE = 6;
 
@@ -16,6 +17,8 @@ type Props = {
   height: number;
   /** Changing this resets the zoom/pan (e.g. when the working image changes). */
   resetKey?: string;
+  /** With a mouse, dragging moves the zoomed photo. Off while a tool uses the drag. */
+  dragPans?: boolean;
   children: ReactNode;
 };
 
@@ -25,7 +28,7 @@ type Props = {
  * working (and reads coordinates in the un-transformed content space). Double-tap
  * resets the view.
  */
-export function ZoomPan({ width, height, resetKey, children }: Props) {
+export function ZoomPan({ width, height, resetKey, dragPans = false, children }: Props) {
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -43,6 +46,13 @@ export function ZoomPan({ width, height, resetKey, children }: Props) {
     savedTx.value = 0;
     savedTy.value = 0;
   }, [resetKey, scale, savedScale, tx, ty, savedTx, savedTy]);
+
+  const clipRef = useRef<View>(null);
+  useMouseZoom(
+    clipRef,
+    { scale, savedScale, tx, ty, savedTx, savedTy },
+    { width, height, maxScale: MAX_SCALE, dragPans },
+  );
 
   const pinch = Gesture.Pinch()
     .onUpdate((e) => {
@@ -103,7 +113,7 @@ export function ZoomPan({ width, height, resetKey, children }: Props) {
 
   return (
     <GestureDetector gesture={zoomGesture}>
-      <View style={[styles.clip, { width, height }]}>
+      <View ref={clipRef} style={[styles.clip, { width, height }]}>
         <Animated.View style={[{ width, height }, animatedStyle]}>{children}</Animated.View>
       </View>
     </GestureDetector>

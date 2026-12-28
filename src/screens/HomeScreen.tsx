@@ -13,6 +13,7 @@ import {
 import { Alert } from '../utils/alert';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useWideLayout } from '../hooks/useWideLayout';
 import { colors, font, radius, spacing } from '../theme';
 import type { RootStackParamList, ScreenProps } from '../navigation/types';
 import { deleteProject, listProjects, type Project } from '../editor/projectStore';
@@ -65,6 +66,7 @@ const FEATURES: Feature[] = [
 
 export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
   const insets = useSafeAreaInsets();
+  const { wide } = useWideLayout();
   const [projects, setProjects] = useState<Project[]>([]);
 
   // Refresh the recent list whenever Home comes back into focus (e.g. after saving).
@@ -99,6 +101,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
       style={styles.root}
       contentContainerStyle={[
         styles.content,
+        wide && styles.contentWide,
         { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.xl },
       ]}
       showsVerticalScrollIndicator={false}
@@ -178,6 +181,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
             key={f.route}
             feature={f}
             wide={index === 0}
+            quarter={wide}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
               navigation.navigate(f.route);
@@ -232,10 +236,13 @@ function ProjectCard({
 function FeatureCard({
   feature,
   wide,
+  quarter,
   onPress,
 }: {
   feature: Feature;
   wide?: boolean;
+  /** Four cards in a row instead of two. */
+  quarter?: boolean;
   onPress: () => void;
 }) {
   return (
@@ -243,7 +250,7 @@ function FeatureCard({
       onPress={onPress}
       style={({ pressed }) => [
         styles.card,
-        wide ? styles.cardWide : styles.cardHalf,
+        wide ? styles.cardWide : quarter ? styles.cardQuarter : styles.cardHalf,
         pressed && styles.cardPressed,
       ]}
     >
@@ -261,6 +268,7 @@ function FeatureCard({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: spacing.lg, gap: spacing.lg },
+  contentWide: { width: '100%', maxWidth: 960, alignSelf: 'center' },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   logo: {
     width: 52,
@@ -345,6 +353,7 @@ const styles = StyleSheet.create({
   },
   cardWide: { width: '100%' },
   cardHalf: { width: '48%', flexGrow: 1, minHeight: 132 },
+  cardQuarter: { width: '22%', flexGrow: 1, minHeight: 132 },
   cardPressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
   cardIcon: {
     width: 46,
