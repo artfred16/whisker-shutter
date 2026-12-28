@@ -17,6 +17,7 @@ npx expo run:android      # same for Android (JDK 17 required — see the memory
 npx expo start            # start Metro to attach an already-built dev build
 npm run web               # web version in the browser
 npm run web:export -- /releases/whisker/app   # web version in dist/, for that folder of the releases site
+scripts/ipa.sh            # unsigned .ipa for Sideloadly, in release/<version>/ (--simulator to try it first)
 npx tsc --noEmit          # typecheck — the only automated check in this repo
 ```
 
@@ -112,6 +113,10 @@ Same screens; what a browser does differently is in `.web.ts(x)` files next to t
   free Skia images on their own. `src/utils/skiaWeb.ts` does the same for Skia's own pictures.
 - Some Skia calls throw on web ("Not implemented on React Native Web"), e.g. `matchFont` and
   `measureText`; use `src/utils/fonts.ts`.
+- Import `Canvas` from `src/components/PhotoCanvas`, not from Skia: on web it makes a new canvas
+  when the browser takes the page's graphics away.
+- Slow work freezes the page, and strokes painted meanwhile lose their middle. That is why the
+  blur shown while painting is small (`EFFECT_PREVIEW_SIDE`); saving uses full size.
 - Import `Alert` from `src/utils/alert`; react-native-web's does nothing.
 - A `.web.tsx` file needs a `.tsx` native twin: Metro prefers a plain `.ts` over it.
 - `useWideLayout` puts controls in a side panel on wide windows; always off in the phone app.

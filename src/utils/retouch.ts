@@ -12,7 +12,7 @@ import {
 } from '@shopify/react-native-skia';
 import type { Size } from './geometry';
 import { saveSurface } from './skia';
-import { makeOffscreen, portable, releaseImage } from './surface';
+import { EFFECT_PREVIEW_SIDE, makeOffscreen, portable, releaseImage } from './surface';
 
 export type Point = { x: number; y: number };
 export type StrokeKind = 'mask' | 'pen';
@@ -118,6 +118,32 @@ export function makePixelImage(base: SkImage, block: number): SkImage {
 
 export function makeEffectImage(base: SkImage, effect: BrushEffect, amount: number): SkImage {
   return effect === 'blur' ? makeBlurImage(base, amount) : makePixelImage(base, amount);
+}
+
+/** The effect to show while painting. It looks the same, but can be smaller than the photo. */
+export function makeEffectPreview(base: SkImage, effect: BrushEffect, amount: number): SkImage {
+  const w = base.width();
+  const h = base.height();
+  const by = EFFECT_PREVIEW_SIDE / Math.max(w, h);
+  const small = by < 1 ? makeOffscreen(Math.round(w * by), Math.round(h * by)) : null;
+  if (!small) return makeEffectImage(base, effect, amount);
+  const sw = Math.round(w * by);
+  const sh = Math.round(h * by);
+  small
+    .getCanvas()
+    .drawImageRectOptions(
+      base,
+      Skia.XYWHRect(0, 0, w, h),
+      Skia.XYWHRect(0, 0, sw, sh),
+      FilterMode.Linear,
+      MipmapMode.None,
+      Skia.Paint(),
+    );
+  small.flush();
+  const smallImg = portable(small.makeImageSnapshot());
+  const result = makeEffectImage(smallImg, effect, amount * by);
+  if (result !== smallImg) releaseImage(smallImg);
+  return result;
 }
 
 /**

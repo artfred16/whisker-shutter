@@ -9,13 +9,13 @@ import {
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import {
-  Canvas,
   Group,
   Image as SkiaImage,
   Skia,
   Text as SkiaText,
   type SkImage,
 } from '@shopify/react-native-skia';
+import { Canvas } from '../components/PhotoCanvas';
 
 import { ActionBar } from '../components/ActionBar';
 import { ApplyBar } from '../components/ApplyBar';
@@ -36,6 +36,7 @@ import { colors, font, radius, spacing } from '../theme';
 import { pickFromLibrary } from '../utils/media';
 import { loadSkImage, saveSurface } from '../utils/skia';
 import { boldFont, textWidth as measureWidth } from '../utils/fonts';
+import { closeOnEnter } from '../utils/closeOnEnter';
 import { makeOffscreen, releaseImage } from '../utils/surface';
 
 type Mode = 'text' | 'logo';
@@ -245,6 +246,7 @@ export default function WatermarkScreen({ navigation, route }: ScreenProps<'Wate
           <TextInput
             value={text}
             onChangeText={setText}
+            onKeyPress={closeOnEnter}
             placeholder="Enter watermark text"
             placeholderTextColor={colors.textFaint}
             style={styles.input}

@@ -42,6 +42,9 @@ yarn-error.*
 /ios
 /android
 
+# built installers, before they are published
+/release
+
 # local asset backups / scratch
 assets/_backup_original/
 scripts/screenshots/cropped/

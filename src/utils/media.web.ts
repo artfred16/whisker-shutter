@@ -5,6 +5,13 @@ import type { PickedImage } from './media';
 
 export type { PickedImage };
 
+// Only Apple devices have Safari, which can read them. So can the Android app.
+const HEIC_TIP = /iPhone|iPad|Macintosh/.test(navigator.userAgent)
+  ? 'Open Whisker Shutter in Safari, or pick a JPG or PNG.'
+  : /Android/.test(navigator.userAgent)
+    ? 'Use the Whisker Shutter app for Android, or pick a JPG or PNG.'
+    : 'Pick a JPG or PNG.';
+
 function toPicked(result: ImagePicker.ImagePickerResult): PickedImage | null {
   const asset = result.canceled ? null : result.assets[0];
   if (!asset) return null;
@@ -13,7 +20,7 @@ function toPicked(result: ImagePicker.ImagePickerResult): PickedImage | null {
     Alert.alert(
       'Could not open this photo',
       heic
-        ? 'This browser can’t read HEIC photos. Open Whisker Shutter in Safari, or pick a JPG or PNG.'
+        ? `This browser can’t read HEIC photos. ${HEIC_TIP}`
         : 'This browser can’t read that file. Try a JPG, PNG or WEBP.',
     );
     return null;

@@ -20,7 +20,8 @@ Every editor can **Save** to the photo library and **Share** via the OS share sh
 
 ## Download and support
 
-Get the latest Android build from the download page:
+Get the latest Android build, or the early beta for iPhone and iPad (installed from a computer
+with Sideloadly), from the download page:
 [artfred16.github.io/releases/whisker](https://artfred16.github.io/releases/whisker/).
 
 Whisker Shutter is free, with no ads and no tracking. If it saves you time, you can
