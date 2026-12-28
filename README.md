@@ -1,8 +1,20 @@
+<img src="https://artfred16.github.io/releases/assets/img/whisker/icon.png" width="96" alt="Whisker Shutter icon">
+
 # Whisker Shutter
 
-A cross-platform (iOS + Android) photo editor built with **Expo (SDK 57)** and
-**React Native**, using **React Native Skia** for GPU-accelerated image
-processing. All editing happens on-device — photos never leave the phone.
+**Snap it. Tweak it. Keep it yours.**
+
+A photo editor that does everything on your device: convert, crop, fix colors, blur and watermark. Your photos are never uploaded. Built with **Expo (SDK 57)**, **React Native** and **React Native Skia**.
+
+**[Download](https://artfred16.github.io/releases/whisker/)** for Android, or iPhone and iPad (early beta) · [Open in your browser](https://whisker-shutter.pages.dev) (beta) · [Buy me a coffee](https://buymeacoffee.com/artfred16)
+
+<p>
+  <img src="https://artfred16.github.io/releases/assets/img/whisker/01-home.jpg" width="19%" alt="Home screen with all the tools">
+  <img src="https://artfred16.github.io/releases/assets/img/whisker/02-crop.jpg" width="19%" alt="Crop tool">
+  <img src="https://artfred16.github.io/releases/assets/img/whisker/03-color.jpg" width="19%" alt="Color tool">
+  <img src="https://artfred16.github.io/releases/assets/img/whisker/04-blur.jpg" width="19%" alt="Blur tool">
+  <img src="https://artfred16.github.io/releases/assets/img/whisker/05-text.jpg" width="19%" alt="Text watermark">
+</p>
 
 ## Features
 
@@ -17,15 +29,6 @@ From the home menu:
 | **Watermark** | Stamp custom **text** or a **logo image**, with a 3×3 placement grid, size and opacity controls. |
 
 Every editor can **Save** to the photo library and **Share** via the OS share sheet.
-
-## Download and support
-
-Get the latest Android build, or the early beta for iPhone and iPad (installed from a computer
-with Sideloadly), from the download page:
-[artfred16.github.io/releases/whisker](https://artfred16.github.io/releases/whisker/).
-
-Whisker Shutter is free, with no ads and no tracking. If it saves you time, you can
-[☕ buy me a coffee](https://buymeacoffee.com/artfred16). Thank you!
 
 ## Tech
 
@@ -74,3 +77,12 @@ src/
 
 Copy `.env.example` to `.env` and set `EXPO_TOKEN` if you use EAS / CI. `.env`
 is gitignored.
+
+## License
+
+**Proprietary — © 2026 Artfred Dela Cruz. All rights reserved.** This source is published for viewing and portfolio purposes only; no permission is granted to use, copy, modify, or distribute it without prior written consent. See [LICENSE](LICENSE). The Expo template it was started from is covered by [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Support
+
+The app is free, with no ads and no tracking. If it saves you time, you can
+[☕ buy me a coffee](https://buymeacoffee.com/artfred16). Thank you!
