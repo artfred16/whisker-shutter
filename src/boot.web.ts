@@ -1,6 +1,7 @@
 import { registerRootComponent } from 'expo';
 import { LoadSkiaWeb } from '@shopify/react-native-skia/lib/module/web';
 
+import { keepOffline } from './utils/offline';
 import { freeOldPictures, keepCanvasSRGB } from './utils/skiaWeb';
 
 /**
@@ -15,6 +16,7 @@ async function start() {
   const App = (require('../App') as typeof import('../App')).default;
   freeOldPictures();
   registerRootComponent(App);
+  keepOffline();
 }
 
 start().catch((e) => {

@@ -3,10 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Filled in by scripts/service-worker.mjs. -->
+    <meta name="build" content="" />
     <title>%WEB_TITLE%</title>
     <meta name="description" content="Snap it. Tweak it. Keep it yours. A photo editor that runs in your browser. Your photos are never uploaded." />
     <link rel="canonical" href="https://whisker-shutter.pages.dev/" />
     <meta name="theme-color" content="#F4EDDF" />
+    <link rel="manifest" href="/manifest.json" />
+    <!-- iPhone and iPad: icon and name on the Home Screen, opened full screen. -->
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Whisker Shutter" />
     <style id="expo-reset">
       html, body { height: 100%; }
       body { overflow: hidden; background: #F4EDDF; overscroll-behavior: none; }

@@ -125,6 +125,10 @@ Same screens; what a browser does differently is in `.web.ts(x)` files next to t
 - Anything Back should close (tool, pop-up) uses `useBackHandler` from `src/utils/back`. On web it
   adds one browser history entry per screen, tool or pop-up; the address never changes.
 - Brush strokes are in on-screen pixels, so they are rescaled when the preview changes size.
+- Works offline: `scripts/service-worker.mjs` writes `dist/sw.js`, which keeps every file in `dist/`.
+  A new version starts only after all its tabs are closed, so after publishing an open tab still
+  shows the old one. Nothing may be fetched from another site at start-up. Test with a build, not
+  `npm run web`: the service worker is off in development.
 - Projects are not saved on web (`PROJECTS_SUPPORTED`); Studio asks before discarding edits.
 
 ### Navigation & theme

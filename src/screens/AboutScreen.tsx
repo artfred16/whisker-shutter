@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn, useReducedMotion } from 'react-native-reanimated';
 import { APP_NAME, APP_VERSION, DEVICE, NAME_STORY, SLOGAN, markWelcomeSeen } from '../brand';
 import { Button } from '../components/Button';
@@ -79,6 +79,20 @@ export default function AboutScreen({ navigation, route }: ScreenProps<'About'>)
           </Text>
         </View>
       </View>
+
+      {Platform.OS === 'web' && (
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>WORKS OFFLINE</Text>
+          <View style={styles.row}>
+            <View style={styles.rowIcon}>
+              <Ionicons name="cloud-offline" size={18} color={colors.accent} />
+            </View>
+            <Text style={styles.rowText}>
+              After the first visit it also opens without internet. Add it to your Home Screen to open it like an app.
+            </Text>
+          </View>
+        </View>
+      )}
 
       <View style={styles.card}>
         <Text style={styles.cardLabel}>MADE BY</Text>

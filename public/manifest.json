@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Whisker Shutter",
+  "short_name": "Whisker Shutter",
+  "description": "Snap it. Tweak it. Keep it yours.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F4EDDF",
+  "theme_color": "#F4EDDF",
+  "categories": ["photo", "utilities"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
