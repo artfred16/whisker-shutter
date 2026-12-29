@@ -48,7 +48,8 @@
     "web": "npm run web:skia && expo start --web",
     "web:skia": "cp node_modules/canvaskit-wasm/bin/full/canvaskit.wasm public/canvaskit.wasm",
     "web:export": "node scripts/build-web.mjs",
-    "test:metadata": "node scripts/test-metadata.mjs"
+    "test:metadata": "node scripts/test-metadata.mjs",
+    "test:home": "node scripts/test-home.mjs"
   },
   "private": true
 }
