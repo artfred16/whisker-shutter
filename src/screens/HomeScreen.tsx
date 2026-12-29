@@ -211,28 +211,39 @@ function ProjectCard({
 }) {
   const date = new Date(project.updatedAt);
   const when = `${date.getMonth() + 1}/${date.getDate()}`;
+  // The delete button sits next to the card's own button, not inside it: iOS hides
+  // buttons inside other buttons from VoiceOver.
   return (
-    <Pressable
-      onPress={onOpen}
-      style={({ pressed }) => [styles.project, pressed && styles.cardPressed]}
-    >
-      <Image
-        source={{ uri: `${project.thumbUri}?v=${project.updatedAt}` }}
-        style={styles.projectThumb}
-        resizeMode="cover"
-      />
-      <Pressable onPress={onDelete} hitSlop={8} style={styles.projectDelete}>
-        <Ionicons name="trash" size={14} color={colors.text} />
+    <View>
+      <Pressable
+        onPress={onOpen}
+        style={({ pressed }) => [styles.project, pressed && styles.cardPressed]}
+      >
+        <Image
+          source={{ uri: `${project.thumbUri}?v=${project.updatedAt}` }}
+          style={styles.projectThumb}
+          resizeMode="cover"
+        />
+        <View style={styles.projectMeta}>
+          <Text style={styles.projectName} numberOfLines={1}>
+            {project.name}
+          </Text>
+          <Text style={styles.projectSub}>
+            {project.steps === 0 ? 'Unedited' : `${project.steps} edit${project.steps === 1 ? '' : 's'}`} · {when}
+          </Text>
+        </View>
       </Pressable>
-      <View style={styles.projectMeta}>
-        <Text style={styles.projectName} numberOfLines={1}>
-          {project.name}
-        </Text>
-        <Text style={styles.projectSub}>
-          {project.steps === 0 ? 'Unedited' : `${project.steps} edit${project.steps === 1 ? '' : 's'}`} · {when}
-        </Text>
-      </View>
-    </Pressable>
+      <Pressable
+        onPress={onDelete}
+        accessibilityRole="button"
+        accessibilityLabel={`Delete project ${project.name}`}
+        style={({ pressed }) => [styles.projectDelete, pressed && styles.projectDeletePressed]}
+      >
+        <View style={styles.projectDeleteIcon}>
+          <Ionicons name="trash" size={16} color={colors.surface} />
+        </View>
+      </Pressable>
+    </View>
   );
 }
 
@@ -300,14 +311,23 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   projectThumb: { width: '100%', height: 110, backgroundColor: colors.surfaceAlt },
+  // 48 to touch, 28 to see. The padding is the gap to the card's edge plus its border.
   projectDelete: {
     position: 'absolute',
-    top: spacing.xs,
-    right: spacing.xs,
+    top: 0,
+    right: 0,
+    width: 48,
+    height: 48,
+    padding: spacing.xs + 1,
+    alignItems: 'flex-end',
+  },
+  projectDeletePressed: { opacity: 0.7 },
+  // Dark enough for the light icon to stay readable on a white picture (8:1).
+  projectDeleteIcon: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(0,0,0,0.7)',
     alignItems: 'center',
     justifyContent: 'center',
   },

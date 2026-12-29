@@ -21,6 +21,7 @@ npx wrangler pages deploy dist --project-name whisker-shutter --branch main   # 
 scripts/ipa.sh            # unsigned .ipa for Sideloadly, in release/<version>/ (--simulator to try it first)
 npx tsc --noEmit          # typecheck
 npm run test:metadata     # after web:export: saves a photo with a location from every editor, in headless Chrome
+npm run test:home         # after web:export: the delete button on Home's project cards, on made-up projects
 ```
 
 There is **no lint script** and no `ios/`/`android/` checked in — they are
