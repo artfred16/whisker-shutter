@@ -42,6 +42,7 @@ import { getProject, PROJECTS_SUPPORTED, saveProject } from '../editor/projectSt
 import { useExport } from '../hooks/useExport';
 import { useWideLayout } from '../hooks/useWideLayout';
 import { useBackHandler } from '../utils/back';
+import { cleanCopy, PRIVACY_NOTE } from '../utils/cleanCopy';
 import { HAS_MOUSE } from '../utils/pointer';
 import { useReleaseImage } from '../hooks/useReleaseImage';
 import { useKeyboardLift } from '../hooks/useKeyboardLift';
@@ -862,7 +863,9 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
         onUndo={globalUndo}
         onRedo={globalRedo}
         onReset={session.reset}
-        onExport={() => save(async () => image.uri)}
+        // With no edits this can be the original file, which still has its location. A reopened
+        // project also counts from 0, so an edited photo may be written once more.
+        onExport={() => save(async () => (session.steps === 0 ? cleanCopy(image.uri) : image.uri))}
         canUndo={toolActive ? toolPast > 0 || session.canUndo : session.canUndo}
         canRedo={toolActive ? toolFuture > 0 || (toolPast === 0 && session.canRedo) : session.canRedo}
         canReset={session.steps > 0 && !toolActive}
@@ -882,6 +885,7 @@ export default function StudioScreen({ navigation, route }: ScreenProps<'Studio'
           </Pressable>
         )}
       </View>
+      {!toolActive && <Text style={styles.privacy}>{PRIVACY_NOTE}</Text>}
 
       <View style={[styles.body, wide && styles.bodyWide]}>
       <View
@@ -1255,6 +1259,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
   },
   info: { color: colors.textDim, fontSize: font.small, fontWeight: '600' },
+  privacy: { color: colors.textDim, fontSize: font.tiny, paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   change: { color: colors.accent, fontSize: font.small, fontWeight: '700' },
   body: { flex: 1 },
   bodyWide: { flexDirection: 'row' },

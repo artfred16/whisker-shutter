@@ -11,6 +11,11 @@ export function writeCacheFile(bytes: Uint8Array, ext: string): string {
   return URL.createObjectURL(blob);
 }
 
+/** 'jpeg', 'png', 'webp' and so on. A blob: uri has no name, but the blob knows its type. */
+export async function fileType(uri: string): Promise<string> {
+  return (await (await fetch(uri)).blob()).type.replace('image/', '');
+}
+
 const SEEN_KEY = 'whisker-shutter:welcome-seen';
 export function hasSeenWelcome(): boolean {
   try {
