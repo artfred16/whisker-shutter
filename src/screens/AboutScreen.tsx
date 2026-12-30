@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn, useReducedMotion } from 'react-native-reanimated';
-import { APP_NAME, APP_VERSION, DEVICE, NAME_STORY, SLOGAN, markWelcomeSeen } from '../brand';
+import { APP_NAME, APP_VERSION, DEVICE, NAME_STORY, PROJECTS_NOTE, SLOGAN, markWelcomeSeen } from '../brand';
 import { Button } from '../components/Button';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWideLayout } from '../hooks/useWideLayout';
@@ -15,11 +15,12 @@ const PORTFOLIO_URL = 'https://artfred16.github.io/';
 
 const CAPABILITIES: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
   { icon: 'sparkles', text: 'Studio — one photo, every tool, edits that stack up' },
-  { icon: 'swap-horizontal', text: 'Convert HEIC/JPG/PNG to JPG, PNG, WEBP or BMP' },
+  { icon: 'swap-horizontal', text: 'Convert HEIC/JPG/PNG to JPG, PNG, WEBP or BMP, one photo or many at once' },
   { icon: 'crop', text: 'Crop with aspect ratios, rotate and flip' },
   { icon: 'color-filter', text: 'Brightness, contrast, saturation, warmth & filters' },
   { icon: 'brush', text: 'Blur or pixelate to hide details, and freehand markup' },
   { icon: 'water', text: 'Text and logo watermarks' },
+  { icon: 'happy', text: 'Cat stickers and emoji to move, resize and turn' },
 ];
 
 /** The About page (ⓘ on Home), which doubles as the one-time welcome on first launch. */
@@ -79,6 +80,18 @@ export default function AboutScreen({ navigation, route }: ScreenProps<'About'>)
           </Text>
         </View>
       </View>
+
+      {PROJECTS_NOTE && (
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>YOUR PROJECTS</Text>
+          <View style={styles.row}>
+            <View style={styles.rowIcon}>
+              <Ionicons name="folder-open" size={18} color={colors.accent} />
+            </View>
+            <Text style={styles.rowText}>{PROJECTS_NOTE} Export the photos you want to be sure of.</Text>
+          </View>
+        </View>
+      )}
 
       {Platform.OS === 'web' && (
         <View style={styles.card}>

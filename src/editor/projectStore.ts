@@ -1,12 +1,9 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { convertPhoto } from '../utils/convert';
 import type { EditableImage } from './EditorSession';
 
-/** False in the web version (projectStore.web.ts). */
-export const PROJECTS_SUPPORTED: boolean = true;
-
 /**
- * A persisted editing project. Working images live in the document directory
+ * A persisted editing project. In browsers projectStore.web.ts keeps them. Working images live in the document directory
  * (not cache, which the OS can evict). On disk we store paths RELATIVE to the
  * projects root so projects survive a document-container path change (backup /
  * restore, OS migration); absolute uris are reconstructed at read time.
@@ -62,7 +59,7 @@ function toProject(s: StoredProject): Project {
     name: s.name,
     current: { uri: absUri(s.current.rel), width: s.current.width, height: s.current.height },
     original: { uri: absUri(s.original.rel), width: s.original.width, height: s.original.height },
-    thumbUri: absUri(s.thumbRel),
+    thumbUri: `${absUri(s.thumbRel)}?v=${s.updatedAt}`, // so that a changed picture is not taken for the old one
     steps: s.steps,
     updatedAt: s.updatedAt,
   };
@@ -183,10 +180,7 @@ async function makeThumb(
   fallback: string,
 ): Promise<string> {
   try {
-    const ctx = ImageManipulator.manipulate(srcUri);
-    ctx.resize({ width: 480 });
-    const rendered = await ctx.renderAsync();
-    const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.7 });
+    const saved = await convertPhoto(srcUri, { format: 'jpeg', quality: 70, width: 480 });
     return await copyInto(dir, 'thumb', saved.uri, token);
   } catch {
     return fallback;

@@ -4,6 +4,7 @@ import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { colors, font, radius, spacing } from '../theme';
 import { useBackHandler } from '../utils/back';
+import { colorLabel } from '../utils/color';
 import { Button } from './Button';
 import { ColorPicker } from './ColorPicker';
 
@@ -30,6 +31,8 @@ export function ColorSwatchRow({ value, presets, onChange }: Props) {
         <Pressable
           key={c}
           onPress={() => onChange(c)}
+          accessibilityRole="button"
+          accessibilityLabel={colorLabel(c)}
           style={[styles.swatch, { backgroundColor: c }, norm === c.toLowerCase() && styles.active]}
         />
       ))}

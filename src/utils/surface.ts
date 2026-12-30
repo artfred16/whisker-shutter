@@ -5,6 +5,11 @@ export function makeOffscreen(width: number, height: number): SkSurface | null {
   return Skia.Surface.MakeOffscreen(width, height);
 }
 
+/** One in normal memory: any size works, and its pixels can be read without waiting for the graphics chip. */
+export function makeCpuSurface(width: number, height: number): SkSurface | null {
+  return Skia.Surface.Make(width, height);
+}
+
 /** The longest side of the blur shown while painting. Phones make it quickly at full size. */
 export const EFFECT_PREVIEW_SIDE = Infinity;
 
@@ -20,3 +25,11 @@ export function portable(img: SkImage): SkImage {
 
 /** Phones free images on their own. Only the web version has to do it by hand. */
 export function releaseImage(_image: SkImage): void {}
+
+type Freeable = { release(): void };
+
+/** Free what ImageManipulator holds: a full-size photo it would otherwise keep until some later clean-up. */
+export function freeRender(ctx: Freeable, rendered?: Freeable): void {
+  rendered?.release();
+  ctx.release();
+}

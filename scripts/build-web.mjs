@@ -1,16 +1,13 @@
 // Makes the web version in dist/, ready for Cloudflare Pages (https://whisker-shutter.pages.dev).
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addServiceWorker } from './service-worker.mjs';
 
 const root = join(import.meta.dirname, '..');
 const dist = join(root, 'dist');
 
-copyFileSync(
-  join(root, 'node_modules/canvaskit-wasm/bin/full/canvaskit.wasm'),
-  join(root, 'public/canvaskit.wasm'),
-);
+await import('./web-libraries.mjs');
 execFileSync('npx', ['expo', 'export', '--platform', 'web', '--output-dir', 'dist', '--clear'], {
   cwd: root,
   stdio: 'inherit',

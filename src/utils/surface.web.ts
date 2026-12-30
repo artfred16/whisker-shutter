@@ -15,6 +15,9 @@ export function makeOffscreen(width: number, height: number): SkSurface | null {
   return surface;
 }
 
+/** In browsers every surface is one of these. */
+export const makeCpuSurface = makeOffscreen;
+
 /**
  * The longest side of the blur shown while painting. At full size the page froze for a second or
  * more, and the browser kept only the end of a stroke painted meanwhile. Saving uses full size.
@@ -32,4 +35,20 @@ export function portable(img: SkImage): SkImage {
  */
 export function releaseImage(image: SkImage): void {
   image.dispose();
+}
+
+/**
+ * Free what ImageManipulator holds in a browser: two full-size canvases, which Safari limits, and a
+ * PNG copy. Its `release` does nothing on web, so this goes by its web classes.
+ */
+export function freeRender(ctx: object, rendered?: object): void {
+  const empty = (canvas: HTMLCanvasElement) => {
+    canvas.width = 0;
+    canvas.height = 0;
+  };
+  (ctx as { currentTask: Promise<HTMLCanvasElement> }).currentTask.then(empty, () => {});
+  if (!rendered) return;
+  const { canvas, uri } = rendered as { canvas: HTMLCanvasElement; uri: string };
+  empty(canvas);
+  URL.revokeObjectURL(uri);
 }

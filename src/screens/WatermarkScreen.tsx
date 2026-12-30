@@ -33,6 +33,7 @@ import { useReleaseImage } from '../hooks/useReleaseImage';
 import { usePickedImage } from '../hooks/usePickedImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, radius, spacing } from '../theme';
+import { colorLabel } from '../utils/color';
 import { pickFromLibrary } from '../utils/media';
 import { loadSkImage, saveSurface } from '../utils/skia';
 import { boldFont, textWidth as measureWidth } from '../utils/fonts';
@@ -256,6 +257,8 @@ export default function WatermarkScreen({ navigation, route }: ScreenProps<'Wate
               <Pressable
                 key={c}
                 onPress={() => setTextColor(c)}
+                accessibilityRole="button"
+                accessibilityLabel={colorLabel(c)}
                 style={[styles.swatch, { backgroundColor: c }, textColor === c && styles.swatchActive]}
               />
             ))}
@@ -401,6 +404,8 @@ function PositionGrid({
               <Pressable
                 key={`${h}-${v}`}
                 onPress={() => onChange(h, v)}
+                accessibilityRole="button"
+                accessibilityLabel={`Position ${v} ${h}`}
                 style={[styles.cell, active && styles.cellActive]}
               >
                 <View style={[styles.dot, active && styles.dotActive]} />

@@ -13,7 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from './src/theme';
 import type { RootStackParamList } from './src/navigation/types';
 import { EditorSessionProvider } from './src/editor/EditorSession';
-import { DialogHost } from './src/utils/alert';
+import { DialogHost } from './src/components/DialogHost';
 import { useBrowserBack } from './src/utils/back';
 import HomeScreen from './src/screens/HomeScreen';
 import AboutScreen from './src/screens/AboutScreen';

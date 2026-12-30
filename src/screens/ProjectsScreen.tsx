@@ -11,10 +11,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { PROJECTS_NOTE } from '../brand';
 import { Alert } from '../utils/alert';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
+import { PictureButton } from '../components/PictureButton';
 import {
   deleteProject,
   duplicateProject,
@@ -30,6 +32,7 @@ export default function ProjectsScreen({ navigation }: ScreenProps<'Projects'>) 
   const [projects, setProjects] = useState<Project[]>([]);
   const [renaming, setRenaming] = useState<Project | null>(null);
   const [nameDraft, setNameDraft] = useState('');
+  const [trouble, setTrouble] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setProjects(await listProjects());
@@ -40,7 +43,7 @@ export default function ProjectsScreen({ navigation }: ScreenProps<'Projects'>) 
       let alive = true;
       listProjects()
         .then((l) => alive && setProjects(l))
-        .catch(() => {});
+        .catch((e) => alive && setTrouble(e instanceof Error ? e.message : String(e)));
       return () => {
         alive = false;
       };
@@ -58,9 +61,13 @@ export default function ProjectsScreen({ navigation }: ScreenProps<'Projects'>) 
   };
 
   const saveRename = async () => {
-    if (renaming) await renameProject(renaming.id, nameDraft);
     setRenaming(null);
-    await refresh();
+    try {
+      if (renaming) await renameProject(renaming.id, nameDraft);
+      await refresh();
+    } catch (e) {
+      Alert.alert('Could not rename', e instanceof Error ? e.message : String(e));
+    }
   };
 
   const confirmDelete = (p: Project) => {
@@ -70,8 +77,12 @@ export default function ProjectsScreen({ navigation }: ScreenProps<'Projects'>) 
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
-          await deleteProject(p.id);
-          await refresh();
+          try {
+            await deleteProject(p.id);
+            await refresh();
+          } catch (e) {
+            Alert.alert('Could not delete', e instanceof Error ? e.message : String(e));
+          }
         },
       },
     ]);
@@ -102,7 +113,8 @@ export default function ProjectsScreen({ navigation }: ScreenProps<'Projects'>) 
       <View style={[styles.root, styles.empty]}>
         <Ionicons name="folder-open-outline" size={44} color={colors.textFaint} />
         <Text style={styles.emptyTitle}>No projects yet</Text>
-        <Text style={styles.emptySub}>Projects you save from the Studio show up here.</Text>
+        <Text style={styles.emptySub}>{trouble ?? 'Photos you edit in the Studio show up here.'}</Text>
+        {PROJECTS_NOTE && !trouble && <Text style={styles.emptySub}>{PROJECTS_NOTE}</Text>}
         <Button title="New project" icon="sparkles" onPress={() => navigation.navigate('Studio')} />
       </View>
     );
@@ -118,33 +130,37 @@ export default function ProjectsScreen({ navigation }: ScreenProps<'Projects'>) 
           {projects.map((p) => {
             const d = new Date(p.updatedAt);
             return (
-              <Pressable
-                key={p.id}
-                onPress={() => open(p)}
-                onLongPress={() => showActions(p)}
-                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-              >
-                <Image
-                  source={{ uri: `${p.thumbUri}?v=${p.updatedAt}` }}
-                  style={styles.thumb}
-                  resizeMode="cover"
-                />
-                <Pressable onPress={() => showActions(p)} hitSlop={8} style={styles.menuBtn}>
-                  <Ionicons name="ellipsis-horizontal" size={16} color={colors.text} />
+              <View key={p.id} style={styles.cell}>
+                <Pressable
+                  onPress={() => open(p)}
+                  onLongPress={() => showActions(p)}
+                  style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+                >
+                  <Image
+                    source={{ uri: p.thumbUri }}
+                    style={styles.thumb}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.meta}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {p.name}
+                    </Text>
+                    <Text style={styles.sub}>
+                      {p.steps === 0 ? 'Unedited' : `${p.steps} edit${p.steps === 1 ? '' : 's'}`} ·{' '}
+                      {`${d.getMonth() + 1}/${d.getDate()}/${`${d.getFullYear()}`.slice(2)}`}
+                    </Text>
+                  </View>
                 </Pressable>
-                <View style={styles.meta}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {p.name}
-                  </Text>
-                  <Text style={styles.sub}>
-                    {p.steps === 0 ? 'Unedited' : `${p.steps} edit${p.steps === 1 ? '' : 's'}`} ·{' '}
-                    {`${d.getMonth() + 1}/${d.getDate()}/${`${d.getFullYear()}`.slice(2)}`}
-                  </Text>
-                </View>
-              </Pressable>
+                <PictureButton
+                  icon="ellipsis-horizontal"
+                  label={`More options for project ${p.name}`}
+                  onPress={() => showActions(p)}
+                />
+              </View>
             );
           })}
         </View>
+        {PROJECTS_NOTE && <Text style={styles.note}>{PROJECTS_NOTE}</Text>}
       </ScrollView>
 
       <Modal
@@ -188,10 +204,10 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
   emptyTitle: { color: colors.text, fontSize: font.h3, fontWeight: '700' },
   emptySub: { color: colors.textDim, fontSize: font.small, textAlign: 'center' },
+  note: { color: colors.textDim, fontSize: font.small, lineHeight: 18, marginTop: spacing.lg },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  cell: { width: '47.5%', flexGrow: 1 },
   card: {
-    width: '47.5%',
-    flexGrow: 1,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -200,17 +216,6 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.85 },
   thumb: { width: '100%', height: 130, backgroundColor: colors.surfaceAlt },
-  menuBtn: {
-    position: 'absolute',
-    top: spacing.xs,
-    right: spacing.xs,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   meta: { padding: spacing.sm, gap: 2 },
   name: { color: colors.text, fontSize: font.small, fontWeight: '700' },
   sub: { color: colors.textDim, fontSize: font.tiny },

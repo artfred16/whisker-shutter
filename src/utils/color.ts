@@ -1,3 +1,18 @@
+const COLOR_NAMES: Record<string, string> = {
+  '#ff5d5d': 'Red',
+  '#ffbe4f': 'Yellow',
+  '#3ecf8e': 'Green',
+  '#4f8cff': 'Blue',
+  '#b98cff': 'Purple',
+  '#ffffff': 'White',
+  '#111111': 'Black',
+};
+
+/** What screen readers say for one of the ready-made pen and text colors. */
+export function colorLabel(hex: string): string {
+  return `${COLOR_NAMES[hex.toLowerCase()] ?? hex} color`;
+}
+
 /** Parse a #rgb or #rrggbb hex string into HSL (h 0-360, s/l 0-100). */
 export function hexToHsl(hex: string): { h: number; s: number; l: number } {
   let c = (hex || '').replace('#', '').trim();
