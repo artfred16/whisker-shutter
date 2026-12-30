@@ -12,23 +12,25 @@ type Props = {
   subtitle: string;
   onLibrary: () => unknown;
   onCamera: () => unknown;
+  /** When provided, there is also a button to pick several photos. */
+  onSeveral?: () => unknown;
   /** When provided, shows a close button (e.g. to exit the Studio empty state). */
   onClose?: () => void;
 };
 
 /** Full-bleed empty state shown before an image is chosen. */
-export function PickPrompt({ title, subtitle, onLibrary, onCamera, onClose }: Props) {
+export function PickPrompt({ title, subtitle, onLibrary, onCamera, onSeveral, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const { wide } = useWideLayout();
   // Picking can take several seconds (the picker copies the full-size photo), so show
   // progress instead of looking stuck. Buttons stay tappable: if Android kills the
   // picker its promise may never settle, and disabled buttons would trap the user.
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<false | 'one' | 'several'>(false);
   const token = useRef(0);
   const run = useCallback(
-    (pick: () => unknown) => async () => {
+    (pick: () => unknown, what: 'one' | 'several' = 'one') => async () => {
       const mine = ++token.current;
-      setBusy(true);
+      setBusy(what);
       try {
         await pick();
       } catch {
@@ -45,6 +47,8 @@ export function PickPrompt({ title, subtitle, onLibrary, onCamera, onClose }: Pr
         <Pressable
           onPress={onClose}
           hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
           style={[styles.close, { top: insets.top + spacing.sm }]}
         >
           <Ionicons name="close" size={26} color={colors.text} />
@@ -54,7 +58,7 @@ export function PickPrompt({ title, subtitle, onLibrary, onCamera, onClose }: Pr
         {busy ? (
           <>
             <ActivityIndicator size="large" color={colors.accent} />
-            <Text style={styles.title}>Opening photo…</Text>
+            <Text style={styles.title}>{busy === 'several' ? 'Opening photos…' : 'Opening photo…'}</Text>
             <Text style={styles.subtitle}>Large photos can take a few seconds.</Text>
           </>
         ) : (
@@ -69,6 +73,15 @@ export function PickPrompt({ title, subtitle, onLibrary, onCamera, onClose }: Pr
       </View>
       <View style={[styles.actions, wide && styles.column]}>
         <Button title="Choose photo" icon="image-outline" onPress={run(onLibrary)} fullWidth />
+        {onSeveral && (
+          <Button
+            title="Choose several photos"
+            icon="images-outline"
+            variant="secondary"
+            onPress={run(onSeveral, 'several')}
+            fullWidth
+          />
+        )}
         {/* A computer would only show the same file window again. */}
         {!HAS_MOUSE && (
           <Button

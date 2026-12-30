@@ -9,8 +9,9 @@ import {
   type SkSurface,
 } from '@shopify/react-native-skia';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { writeCacheFile } from './files';
-import { makeOffscreen, releaseImage } from './surface';
+import { discardFile, fileType, readFile, writeCacheFile } from './files';
+import { hasTurnNote } from './turnNote';
+import { freeRender, makeCpuSurface, makeOffscreen, releaseImage } from './surface';
 
 /** True when the image carries a real (non-opaque) alpha channel. */
 export function imageHasAlpha(img: SkImage): boolean {
@@ -109,40 +110,76 @@ async function decodeFromUri(uri: string): Promise<SkImage | null> {
   }
 }
 
+/** Then the system has to decode it, so that every tool shows it the same way up. */
+async function isTurned(uri: string): Promise<boolean> {
+  try {
+    return ['png', 'webp'].includes(await fileType(uri)) && hasTurnNote(await readFile(uri));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Decode an image at a file/remote uri into a Skia image.
  *
  * Skia can't decode HEIC (the iPhone default) or BMP. When the direct decode
  * fails we re-encode the source to PNG through the platform's native decoders
- * (via ImageManipulator, which DO support HEIC/BMP) and decode that instead.
+ * (via ImageManipulator, which DO support HEIC/BMP) and decode that instead. The same for
+ * a PNG or WEBP with a note to turn it.
  */
 export async function loadSkImage(uri: string): Promise<SkImage> {
-  const direct = await decodeFromUri(uri);
+  const direct = (await isTurned(uri)) ? null : await decodeFromUri(uri);
   if (direct) return direct;
 
-  const rendered = await ImageManipulator.manipulate(uri).renderAsync();
-  const png = await rendered.saveAsync({ format: SaveFormat.PNG });
-  const fallback = await decodeFromUri(png.uri);
+  const ctx = ImageManipulator.manipulate(uri);
+  let rendered: Awaited<ReturnType<typeof ctx.renderAsync>> | undefined;
+  let fallback: SkImage | null;
+  try {
+    rendered = await ctx.renderAsync();
+    const png = await rendered.saveAsync({ format: SaveFormat.PNG });
+    fallback = await decodeFromUri(png.uri);
+    discardFile(png.uri);
+  } finally {
+    freeRender(ctx, rendered);
+  }
   if (!fallback) {
     throw new Error('This image format could not be decoded on this device.');
   }
   return fallback;
 }
 
-/** Read tightly-packed RGBA8888 pixels out of a Skia image. */
-export function readRGBA(image: SkImage): Uint8Array {
-  const width = image.width();
-  const height = image.height();
-  const pixels = image.readPixels(0, 0, {
-    width,
-    height,
+/** Rows of a Skia image as red, green, blue and alpha bytes, for the BMP encoder. */
+function readRows(image: SkImage, y: number, rows: number): Uint8Array {
+  const pixels = image.readPixels(0, y, {
+    width: image.width(),
+    height: rows,
     colorType: ColorType.RGBA_8888,
-    alphaType: AlphaType.Unpremul,
+    alphaType: AlphaType.Premul,
   });
   if (!pixels || !(pixels instanceof Uint8Array)) {
     throw new Error('Could not read pixel data from the image.');
   }
   return pixels;
+}
+
+/**
+ * The photo drawn again on a white background, or at another size, or both. JPG and BMP have no
+ * transparency, and what was see-through would come out black.
+ */
+export function redraw(image: SkImage, width: number, height: number, white: boolean): SkImage {
+  const surface = makeCpuSurface(width, height);
+  if (!surface) throw new Error('Could not allocate a canvas for this image.');
+  const canvas = surface.getCanvas();
+  canvas.clear(Skia.Color(white ? '#FFFFFF' : '#00000000'));
+  canvas.drawImageRectOptions(
+    image,
+    Skia.XYWHRect(0, 0, image.width(), image.height()),
+    Skia.XYWHRect(0, 0, width, height),
+    FilterMode.Linear,
+    width < image.width() ? MipmapMode.Linear : MipmapMode.None,
+    Skia.Paint(),
+  );
+  return surface.makeImageSnapshot();
 }
 
 const FORMAT_MAP: Record<Exclude<EncodeFormat, 'bmp'>, ImageFormat> = {
@@ -153,7 +190,8 @@ const FORMAT_MAP: Record<Exclude<EncodeFormat, 'bmp'>, ImageFormat> = {
 
 /**
  * Encode a Skia image to the requested format and persist it to cache.
- * `quality` is 0..100 (ignored for lossless PNG/BMP).
+ * `quality` is 0..100 (ignored for lossless PNG/BMP). For JPG and BMP, `redraw` a photo that can be
+ * see-through on white first.
  */
 export function saveSkImage(
   image: SkImage,
@@ -163,8 +201,7 @@ export function saveSkImage(
   if (format === 'bmp') {
     // Lazy import to keep the BMP encoder out of the hot path unless needed.
     const { encodeBMP } = require('./bmp') as typeof import('./bmp');
-    const rgba = readRGBA(image);
-    const bytes = encodeBMP(rgba, image.width(), image.height());
+    const bytes = encodeBMP(image.width(), image.height(), (y, rows) => readRows(image, y, rows));
     return writeCacheFile(bytes, 'bmp');
   }
   const bytes = image.encodeToBytes(FORMAT_MAP[format], quality);

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../../theme';
 
-export type ToolId = 'crop' | 'color' | 'blur' | 'text' | 'resize';
+export type ToolId = 'crop' | 'color' | 'blur' | 'text' | 'sticker' | 'resize';
 
 export type ToolDef = {
   id: ToolId;
@@ -17,6 +17,7 @@ export const TOOLS: ToolDef[] = [
   { id: 'color', label: 'Color', icon: 'color-filter' },
   { id: 'blur', label: 'Blur', icon: 'brush' },
   { id: 'text', label: 'Text', icon: 'text' },
+  { id: 'sticker', label: 'Stickers', icon: 'happy' },
   { id: 'resize', label: 'Resize', icon: 'resize' },
 ];
 
@@ -67,7 +68,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     paddingTop: spacing.sm,
   },
-  // Five tools fit any phone width: spread them evenly instead of a scroller that
+  // Six tools fit any phone width: spread them evenly instead of a scroller that
   // clipped the last one off the edge.
   content: { flexDirection: 'row', paddingHorizontal: spacing.sm },
   item: { flex: 1, alignItems: 'center', gap: 4 },

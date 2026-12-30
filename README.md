@@ -22,13 +22,17 @@ From the home menu:
 
 | Tool | What it does |
 | --- | --- |
-| **Convert & Resize** | Read HEIC / JPG / PNG, export as **JPG, PNG, WEBP or BMP**, with a compression-quality slider and a resize (scale %) control. |
+| **Convert & Resize** | Read HEIC / JPG / PNG, export as **JPG, PNG, WEBP or BMP**, with a compression-quality slider and a resize (scale %) control. Also for many photos at once: one that can't be read is listed as failed, and the rest go on. |
 | **Crop & Rotate** | Draggable, resizable crop box with aspect-ratio presets (1:1, 4:5, 3:4, 4:3, 16:9, 9:16, original, free), plus rotate and flip. |
 | **Color & Filters** | Brightness, contrast, saturation and warmth sliders + one-touch looks (Vivid, Mono, Warm, Cool, Fade), via Skia color matrices. |
 | **Blur & Markup** | Paint over regions to **blur or pixelate** them (hide faces / sensitive info), or draw freehand annotations in any color. |
+| **Stickers & Emoji** (in Studio) | Put cat stickers drawn for the app, or the system's emoji, on the photo. Move, resize and turn them, as many as you like. |
 | **Watermark** | Stamp custom **text** or a **logo image**, with a 3×3 placement grid, size and opacity controls. |
 
 Every editor can **Save** to the photo library and **Share** via the OS share sheet.
+
+**Studio** puts all these tools on one photo and saves it as a project, to go on later. Projects stay on the device. In the
+web version they stay in that browser: clearing the site's data, or closing a private window, deletes them.
 
 ## Tech
 
@@ -56,10 +60,11 @@ You can also start Metro with `npx expo start` and open a development build.
 
 - **HEIC** is supported as **input** (decoded natively; iOS always, Android
   depends on OS version). No RN library can *encode* HEIC, so output formats are
-  JPG / PNG / WEBP / BMP.
+  JPG / PNG / WEBP / BMP. In browsers only Safari reads HEIC.
 - **BMP** export is uncompressed and produced by a small custom 24-bit encoder
   (`src/utils/bmp.ts`) fed from Skia's raw pixels — handy for lossless pipelines,
   but files are large.
+- **JPG** and **BMP** have no transparency: what is see-through in a PNG or WEBP becomes white.
 
 ## Project layout
 

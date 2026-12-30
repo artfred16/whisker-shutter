@@ -1,4 +1,4 @@
-import { APP_NAME, DEVICE, SLOGAN } from '../brand';
+import { APP_NAME, DEVICE, PROJECTS_NOTE, SLOGAN } from '../brand';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useState } from 'react';
@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import InstallCard from '../components/InstallCard';
+import { PictureButton } from '../components/PictureButton';
 import { Alert } from '../utils/alert';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -110,6 +111,8 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
       <View style={styles.brandRow}>
         <Pressable
           onPress={() => navigation.navigate('About', { welcome: false })}
+          accessibilityRole="button"
+          accessibilityLabel={`About ${APP_NAME}`}
           style={({ pressed }) => [styles.logo, pressed && styles.cardPressed]}
         >
           <Image
@@ -173,6 +176,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
               />
             ))}
           </ScrollView>
+          {PROJECTS_NOTE && <Text style={styles.note}>{PROJECTS_NOTE}</Text>}
         </>
       )}
 
@@ -211,8 +215,6 @@ function ProjectCard({
 }) {
   const date = new Date(project.updatedAt);
   const when = `${date.getMonth() + 1}/${date.getDate()}`;
-  // The delete button sits next to the card's own button, not inside it: iOS hides
-  // buttons inside other buttons from VoiceOver.
   return (
     <View>
       <Pressable
@@ -220,7 +222,7 @@ function ProjectCard({
         style={({ pressed }) => [styles.project, pressed && styles.cardPressed]}
       >
         <Image
-          source={{ uri: `${project.thumbUri}?v=${project.updatedAt}` }}
+          source={{ uri: project.thumbUri }}
           style={styles.projectThumb}
           resizeMode="cover"
         />
@@ -233,16 +235,7 @@ function ProjectCard({
           </Text>
         </View>
       </Pressable>
-      <Pressable
-        onPress={onDelete}
-        accessibilityRole="button"
-        accessibilityLabel={`Delete project ${project.name}`}
-        style={({ pressed }) => [styles.projectDelete, pressed && styles.projectDeletePressed]}
-      >
-        <View style={styles.projectDeleteIcon}>
-          <Ionicons name="trash" size={16} color={colors.surface} />
-        </View>
-      </Pressable>
+      <PictureButton icon="trash" label={`Delete project ${project.name}`} onPress={onDelete} />
     </View>
   );
 }
@@ -311,26 +304,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   projectThumb: { width: '100%', height: 110, backgroundColor: colors.surfaceAlt },
-  // 48 to touch, 28 to see. The padding is the gap to the card's edge plus its border.
-  projectDelete: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 48,
-    height: 48,
-    padding: spacing.xs + 1,
-    alignItems: 'flex-end',
-  },
-  projectDeletePressed: { opacity: 0.7 },
-  // Dark enough for the light icon to stay readable on a white picture (8:1).
-  projectDeleteIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   projectMeta: { padding: spacing.sm, gap: 2 },
   projectName: { color: colors.text, fontSize: font.small, fontWeight: '700' },
   projectSub: { color: colors.textDim, fontSize: font.tiny },
@@ -388,6 +361,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: { color: colors.text, fontSize: font.h3, fontWeight: '700' },
   cardSubtitle: { color: colors.textDim, fontSize: font.small, lineHeight: 18 },
+  note: { color: colors.textDim, fontSize: font.tiny, lineHeight: 16 },
   footnote: {
     color: colors.textFaint,
     fontSize: font.small,

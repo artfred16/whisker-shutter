@@ -1,9 +1,9 @@
 # Privacy Policy — Whisker Shutter
 
-**Last updated: 15 July 2026**
+**Last updated: 30 December 2026**
 
 Whisker Shutter ("the App", "we", "us", "our") is a photo-editing application for
-iOS and Android. This policy explains what the App does — and does not do — with
+iOS and Android, also available as a web version. This policy explains what the App does — and does not do — with
 your information.
 
 ## The short version
@@ -36,7 +36,19 @@ We do **not** collect, and have no way to receive:
   tap **Save**, and leaves the App only when *you* pick a destination in the
   system **Share** sheet. What a third-party app does with a photo you share into
   it is governed by that app's privacy policy, not ours.
+- Projects you make in the Studio are kept on your device, in the App's own storage,
+  until you delete them.
 - No photo, edit, or derived data ever leaves your device through the App.
+
+## The web version
+
+The web version works the same way: your browser does all the editing, and your
+photos are not uploaded. Saved projects are kept in that browser's own storage on
+your device. Clearing the site's data or closing a private window deletes them, and
+the browser may delete them itself when space runs out or after a long time without a
+visit. The site loads its own files only from its own address. It is hosted by
+Cloudflare, which sees a normal page request (such as your IP address) but none of
+your photos or projects.
 
 ## App updates
 

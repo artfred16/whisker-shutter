@@ -1,34 +1,29 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { usePreventRemove } from '@react-navigation/native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { ActionBar } from '../components/ActionBar';
 import { ApplyBar } from '../components/ApplyBar';
+import { BatchConvert, count } from '../components/BatchConvert';
 import { EditorLayout } from '../components/EditorLayout';
 import { HeaderButton } from '../components/HeaderButton';
+import { FormatPanels } from '../components/FormatPanels';
 import { LabeledSlider } from '../components/LabeledSlider';
 import { Panel } from '../components/Panel';
 import { PickPrompt } from '../components/PickPrompt';
-import { Segmented, type SegmentOption } from '../components/Segmented';
 import { Stage } from '../components/Stage';
 import { useEditorSession, type EditableImage } from '../editor/EditorSession';
 import { useExport } from '../hooks/useExport';
 import { usePickedImage } from '../hooks/usePickedImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, spacing } from '../theme';
-import { loadSkImage, saveSkImage, type EncodeFormat } from '../utils/skia';
-import { releaseImage } from '../utils/surface';
+import { Alert } from '../utils/alert';
+import { convertPhoto } from '../utils/convert';
 import { formatBytes } from '../utils/format';
+import { openPhoto, pickSeveralFromLibrary, unreadableReason, type PickedImage } from '../utils/media';
+import type { EncodeFormat } from '../utils/skia';
 
-type OutFormat = Exclude<EncodeFormat, never>;
 type ImageInfo = EditableImage & { mimeType?: string | null; fileSize?: number | null };
-
-const FORMATS: SegmentOption<OutFormat>[] = [
-  { label: 'JPG', value: 'jpeg' },
-  { label: 'PNG', value: 'png' },
-  { label: 'WEBP', value: 'webp' },
-  { label: 'BMP', value: 'bmp' },
-];
 
 function sourceFormat(uri: string, mime?: string | null): string {
   if (mime) return mime.replace('image/', '').toUpperCase();
@@ -40,25 +35,77 @@ export default function ConvertScreen({ navigation, route }: ScreenProps<'Conver
   const studio = route.params?.studio === true;
   const session = useEditorSession();
   const picked = usePickedImage();
-  const { fromLibrary, fromCamera } = picked;
+  const { fromLibrary, fromCamera, setImage } = picked;
+  const [batch, setBatch] = useState<PickedImage[] | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(0);
+  const [batchId, setBatchId] = useState(0); // a new choice of photos starts from the beginning
   const { busy, save, share, apply } = useExport();
 
   const image: ImageInfo | null = studio ? session.image : picked.image;
 
-  const [format, setFormat] = useState<OutFormat>('jpeg');
+  const [format, setFormat] = useState<EncodeFormat>('jpeg');
   const [quality, setQuality] = useState(90);
   const [scale, setScale] = useState(100);
 
-  const lossless = format === 'png' || format === 'bmp';
+  const lost = `${count(unsaved)} ${unsaved === 1 ? 'is' : 'are'} converted but not saved yet, and will be deleted. Your original photos are not changed.`;
+
+  // The back button, a swipe back and the browser's Back all come here.
+  const wouldLose = batch !== null && (batchBusy || unsaved > 0);
+  usePreventRemove(wouldLose, ({ data }) => {
+    Alert.alert(
+      batchBusy ? 'Stop and leave?' : 'Leave without saving?',
+      batchBusy ? 'The app is still busy. Converted photos that are not saved yet will be deleted. Your original photos are not changed.' : lost,
+      [
+        { text: 'Stay', style: 'cancel' },
+        { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+      ],
+    );
+  });
+  // Closing or reloading the browser tab would lose them too.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !wouldLose) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [wouldLose]);
+
+  const fromLibrarySeveral = useCallback(async () => {
+    const photos = await pickSeveralFromLibrary();
+    if (!photos) return;
+    // One photo is edited on its own, as always.
+    if (photos.length > 1) {
+      setBatchId((id) => id + 1);
+      setUnsaved(0);
+      setBatch(photos);
+      return;
+    }
+    try {
+      setImage(await openPhoto(photos[0]));
+      setBatch(null);
+    } catch {
+      Alert.alert('Could not open this photo', unreadableReason(photos[0]));
+    }
+  }, [setImage]);
+
+  const replaceSeveral = useCallback(() => {
+    if (!unsaved) return fromLibrarySeveral();
+    Alert.alert('Replace without saving?', lost, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Replace', style: 'destructive', onPress: () => void fromLibrarySeveral() },
+    ]);
+  }, [unsaved, lost, fromLibrarySeveral]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () =>
-        image && !studio ? (
+        batch ? (
+          batchBusy ? null : <HeaderButton icon="images-outline" label="Replace" onPress={replaceSeveral} />
+        ) : image && !studio ? (
           <HeaderButton icon="image-outline" label="Replace" onPress={fromLibrary} />
         ) : null,
     });
-  }, [navigation, image, studio, fromLibrary]);
+  }, [navigation, image, studio, fromLibrary, batch, batchBusy, replaceSeveral]);
 
   const target = useMemo(() => {
     if (!image) return { width: 0, height: 0 };
@@ -70,32 +117,8 @@ export default function ConvertScreen({ navigation, route }: ScreenProps<'Conver
 
   const produceResult = useCallback(async (): Promise<EditableImage> => {
     if (!image) throw new Error('No image selected.');
-    const ctx = ImageManipulator.manipulate(image.uri);
-    if (scale < 100) ctx.resize({ width: target.width });
-    const rendered = await ctx.renderAsync();
-
-    if (format === 'bmp' || (format === 'webp' && Platform.OS === 'web')) {
-      // Skia can't decode HEIC, so route through a native PNG first, then encode with Skia.
-      // WEBP takes this route in browsers because Safari can't write it.
-      const png = await rendered.saveAsync({ format: SaveFormat.PNG });
-      const skImage = await loadSkImage(png.uri);
-      const result = { uri: saveSkImage(skImage, format, quality), width: skImage.width(), height: skImage.height() };
-      releaseImage(skImage);
-      return result;
-    }
-
-    const fmt =
-      format === 'png'
-        ? SaveFormat.PNG
-        : format === 'webp'
-          ? SaveFormat.WEBP
-          : SaveFormat.JPEG;
-    const saved = await rendered.saveAsync({
-      format: fmt,
-      compress: lossless ? 1 : quality / 100,
-    });
-    return { uri: saved.uri, width: saved.width, height: saved.height };
-  }, [image, scale, target.width, format, lossless, quality]);
+    return convertPhoto(image.uri, { format, quality, width: scale < 100 ? target.width : undefined });
+  }, [image, scale, target.width, format, quality]);
 
   const produceUri = useCallback(async () => (await produceResult()).uri, [produceResult]);
 
@@ -110,6 +133,22 @@ export default function ConvertScreen({ navigation, route }: ScreenProps<'Conver
     }
   }, [apply, produceResult, session, navigation, image]);
 
+  if (batch) {
+    return (
+      <BatchConvert
+        key={batchId}
+        photos={batch}
+        onPhotos={setBatch}
+        format={format}
+        onFormat={setFormat}
+        quality={quality}
+        onQuality={setQuality}
+        onBusy={setBatchBusy}
+        onUnsaved={setUnsaved}
+      />
+    );
+  }
+
   if (!image) {
     return studio ? null : (
       <PickPrompt
@@ -117,6 +156,7 @@ export default function ConvertScreen({ navigation, route }: ScreenProps<'Conver
         subtitle="Pick a HEIC, JPG or PNG and export it as JPG, PNG, WEBP or BMP."
         onLibrary={fromLibrary}
         onCamera={fromCamera}
+        onSeveral={fromLibrarySeveral}
       />
     );
   }
@@ -155,31 +195,7 @@ export default function ConvertScreen({ navigation, route }: ScreenProps<'Conver
         </View>
       </Panel>
 
-      <Panel title="Output format">
-        <Segmented options={FORMATS} value={format} onChange={setFormat} />
-        <Text style={styles.hint}>
-          {format === 'bmp'
-            ? 'BMP is uncompressed (large files) — great for lossless pipelines.'
-            : lossless
-              ? 'PNG is lossless — quality is fixed at maximum.'
-              : 'JPG/WEBP are lossy — use the quality slider to trade size for detail.'}
-        </Text>
-      </Panel>
-
-      {!lossless && (
-        <Panel title="Quality">
-          <LabeledSlider
-            label="Compression quality"
-            value={quality}
-            min={10}
-            max={100}
-            step={1}
-            format={(v) => `${Math.round(v)}%`}
-            onChange={setQuality}
-            resetTo={90}
-          />
-        </Panel>
-      )}
+      <FormatPanels format={format} onFormat={setFormat} quality={quality} onQuality={setQuality} />
 
       <Panel title="Resize">
         <LabeledSlider

@@ -20,6 +20,7 @@
     "expo-haptics": "~57.0.3",
     "expo-image-manipulator": "~57.0.23",
     "expo-image-picker": "~57.0.22",
+    "expo-keep-awake": "~57.0.2",
     "expo-linking": "~57.0.14",
     "expo-media-library": "~57.0.6",
     "expo-sharing": "~57.0.27",
@@ -46,10 +47,27 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "npm run web:skia && expo start --web",
-    "web:skia": "cp node_modules/canvaskit-wasm/bin/full/canvaskit.wasm public/canvaskit.wasm",
+    "web:skia": "node scripts/web-libraries.mjs",
     "web:export": "node scripts/build-web.mjs",
     "test:metadata": "node scripts/test-metadata.mjs",
-    "test:home": "node scripts/test-home.mjs"
+    "test:home": "node scripts/test-home.mjs",
+    "test:projects": "node scripts/test-projects.mjs",
+    "test:bmp": "node --experimental-strip-types --no-warnings scripts/test-bmp.mjs",
+    "postinstall": "node scripts/patch-image-picker.mjs"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-image-picker"
+        ]
+      },
+      "ios": {
+        "buildFromSource": [
+          "expo-image-picker"
+        ]
+      }
+    }
+  }
 }

@@ -29,6 +29,7 @@ import { usePickedImage } from '../hooks/usePickedImage';
 import type { ScreenProps } from '../navigation/types';
 import { colors, font, radius, spacing } from '../theme';
 import type { Size } from '../utils/geometry';
+import { colorLabel } from '../utils/color';
 import { loadSkImage } from '../utils/skia';
 import {
   buildMaskClip,
@@ -305,6 +306,8 @@ export default function RetouchScreen({ navigation, route }: ScreenProps<'Retouc
               <Pressable
                 key={c}
                 onPress={() => setPenColor(c)}
+                accessibilityRole="button"
+                accessibilityLabel={colorLabel(c)}
                 style={[
                   styles.swatch,
                   { backgroundColor: c },
